@@ -1,0 +1,110 @@
+# Seed for the synthetic organization. Six assets to develop against.
+# Target for week 4 is 40 to 60, with owners, dependencies and data classes
+# filled in consistently. Keep this file as the small fixture for tests.
+organization: Northfield Health Collective
+sector: healthcare
+jurisdiction: Ontario, Canada
+in_scope_frameworks: [pipeda, iso_27001, nist_csf]
+
+assets:
+  - asset_id: APP-001
+    name: Patient portal
+    owner: Clinical Systems
+    business_function: Patient-facing appointment booking and results access
+    data_classes: [sensitive_personal, personal]
+    network_exposure: internet
+    record_count: 48000
+    depends_on: [DB-001, IDP-001]
+    notes: Primary PHI interface. Outage stops booking across all clinics.
+
+  - asset_id: DB-001
+    name: Clinical records database
+    owner: Clinical Systems
+    business_function: System of record for patient encounters
+    data_classes: [sensitive_personal]
+    network_exposure: internal
+    record_count: 310000
+    depends_on: []
+    notes: Backups nightly, retained seven years for regulatory reasons.
+
+  - asset_id: IDP-001
+    name: Identity provider
+    owner: IT Infrastructure
+    business_function: Single sign-on for staff and patients
+    data_classes: [personal]
+    network_exposure: internet
+    record_count: 52000
+    depends_on: []
+    notes: Compromise here is lateral movement into everything else.
+
+  - asset_id: FIN-001
+    name: Billing and claims system
+    owner: Finance
+    business_function: Insurer claims submission and reconciliation
+    data_classes: [personal, confidential]
+    network_exposure: partner
+    record_count: 90000
+    depends_on: [DB-001]
+    notes: Partner VPN to two insurers.
+
+  - asset_id: WEB-002
+    name: Public marketing site
+    owner: Communications
+    business_function: Clinic hours, staff bios, contact form
+    data_classes: [public]
+    network_exposure: internet
+    record_count: null
+    depends_on: []
+    notes: Static content, no accounts. Useful negative case.
+
+  - asset_id: LAB-003
+    name: Research sandbox
+    owner: Research
+    business_function: Model development on de-identified extracts
+    data_classes: [internal]
+    network_exposure: isolated
+    record_count: null
+    depends_on: []
+    notes: Rebuilt weekly from a clean image. Second useful negative case.
+
+findings:
+  - finding_id: F-0001
+    cve_id: CVE-2021-44228
+    asset_id: APP-001
+    product: Apache Log4j
+    version: 2.14.1
+  - finding_id: F-0002
+    cve_id: CVE-2023-4863
+    asset_id: WEB-002
+    product: libwebp
+    version: 1.2.4
+  - finding_id: F-0003
+    cve_id: CVE-2014-0160
+    asset_id: IDP-001
+    product: OpenSSL
+    version: 1.0.1f
+  - finding_id: F-0004
+    cve_id: CVE-2017-5638
+    asset_id: LAB-003
+    product: Apache Struts
+    version: 2.3.31
+  - finding_id: F-0005
+    cve_id: CVE-2019-0708
+    asset_id: FIN-001
+    product: Microsoft RDP
+    version: Windows Server 2008 R2
+  - finding_id: F-0006
+    cve_id: CVE-2020-1472
+    asset_id: DB-001
+    product: Microsoft Netlogon
+    version: Windows Server 2016
+  - finding_id: F-0007
+    cve_id: CVE-2023-44487
+    asset_id: WEB-002
+    product: nginx HTTP/2
+    version: 1.24.0
+  - finding_id: F-0008
+    cve_id: CVE-2022-40674
+    asset_id: LAB-003
+    product: expat
+    version: 2.4.8

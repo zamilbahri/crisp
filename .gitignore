@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+data/cache/*
+!data/cache/.gitkeep
+data/index/
+outputs/
+.pytest_cache/
+.ipynb_checkpoints/
+CLAUDE.md

@@ -1,0 +1,48 @@
+"""Paths and run settings. Everything that affects results is recorded here
+so a run can be reproduced from its config alone."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, asdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+DATA = ROOT / "data"
+CACHE = DATA / "cache"
+CORPUS = DATA / "corpus"
+ORG = DATA / "org"
+INDEX = DATA / "index"
+PROMPTS = ROOT / "prompts"
+OUTPUTS = ROOT / "outputs"
+
+for _p in (CACHE, CORPUS, ORG, INDEX, OUTPUTS):
+    _p.mkdir(parents=True, exist_ok=True)
+
+NVD_API = "https://services.nvd.nist.gov/rest/json/cves/2.0"
+EPSS_API = "https://api.first.org/data/v1/epss"
+KEV_FEED = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+
+
+@dataclass(frozen=True)
+class RunConfig:
+    """Pinned settings for one experiment run.
+
+    Written alongside every result set. If two runs disagree, the first thing
+    to check is whether these differ.
+    """
+
+    model: str = os.getenv("CRISP_MODEL", "local:llama3.1:8b")
+    temperature: float = 0.0
+    prompt_version: str = "v1"
+    retrieval_k: int = 6
+    repeats: int = 1  # raise to 5+ for the consistency experiment
+    seed: int = 0
+    # Aggregation weights. Documented, hand-set, and deliberately simple.
+    w_epss: float = 0.45
+    w_kev: float = 0.20
+    w_privacy: float = 0.20
+    w_regulatory: float = 0.15
+
+    def to_dict(self) -> dict:
+        return asdict(self)

@@ -1,0 +1,200 @@
+"""The three things the project actually measures.
+
+1. Rank movement. Does adding privacy and regulatory exposure change which
+   findings reach the top of an EPSS plus KEV ranking? If not, the honest
+   finding is that these factors do not matter for prioritization.
+2. Consistency. Does the same input produce the same output across repeated
+   runs? Reported as factor agreement, score spread and tier flips.
+3. Explanation quality. Is every factor claim supported by evidence that was
+   actually retrieved?
+
+No external dependencies, so this runs anywhere. scipy is only needed for the
+optional significance test in the notebook.
+"""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+from statistics import mean, pstdev
+
+from .models import Assessment, Factor
+
+# --------------------------------------------------------------------------
+# 1. Rank movement
+# --------------------------------------------------------------------------
+
+
+@dataclass
+class RankMovement:
+    k: int
+    overlap: int
+    jaccard: float
+    entered: list[str]
+    left: list[str]
+    mean_abs_shift: float
+    max_shift: int
+    kendall_tau: float
+
+    def summary(self) -> str:
+        return (
+            f"top-{self.k}: {self.overlap}/{self.k} unchanged, "
+            f"{len(self.entered)} entered, mean shift {self.mean_abs_shift:.1f} places, "
+            f"tau {self.kendall_tau:.3f}"
+        )
+
+
+def kendall_tau(a: list[str], b: list[str]) -> float:
+    """Rank correlation between two orderings of the same items."""
+    pos_b = {item: i for i, item in enumerate(b)}
+    items = [x for x in a if x in pos_b]
+    n = len(items)
+    if n < 2:
+        return 1.0
+    concordant = discordant = 0
+    for i in range(n):
+        for j in range(i + 1, n):
+            left = pos_b[items[i]] - pos_b[items[j]]
+            if left < 0:
+                concordant += 1
+            elif left > 0:
+                discordant += 1
+    total = n * (n - 1) / 2
+    return (concordant - discordant) / total if total else 1.0
+
+
+def rank_movement(baseline: list[str], system: list[str], k: int = 20) -> RankMovement:
+    """How much does the system's ranking differ from the baseline's?"""
+    top_b, top_s = baseline[:k], system[:k]
+    set_b, set_s = set(top_b), set(top_s)
+    pos_b = {f: i for i, f in enumerate(baseline)}
+    pos_s = {f: i for i, f in enumerate(system)}
+    shifts = [abs(pos_s[f] - pos_b[f]) for f in pos_b if f in pos_s]
+    union = len(set_b | set_s) or 1
+    return RankMovement(
+        k=k,
+        overlap=len(set_b & set_s),
+        jaccard=len(set_b & set_s) / union,
+        entered=sorted(set_s - set_b),
+        left=sorted(set_b - set_s),
+        mean_abs_shift=mean(shifts) if shifts else 0.0,
+        max_shift=max(shifts) if shifts else 0,
+        kendall_tau=kendall_tau(baseline, system),
+    )
+
+
+# --------------------------------------------------------------------------
+# 2. Consistency
+# --------------------------------------------------------------------------
+
+
+@dataclass
+class ConsistencyReport:
+    n_findings: int
+    n_runs: int
+    factor_agreement: dict[str, float] = field(default_factory=dict)
+    mean_score_sd: float = 0.0
+    tier_flip_rate: float = 0.0
+    unstable: list[str] = field(default_factory=list)
+
+    def summary(self) -> str:
+        agree = ", ".join(f"{k.split('_')[0]} {v:.0%}" for k, v in self.factor_agreement.items())
+        return (
+            f"{self.n_runs} runs over {self.n_findings} findings: "
+            f"modal agreement {agree}; mean score sd {self.mean_score_sd:.3f}; "
+            f"tier flips {self.tier_flip_rate:.0%}; {len(self.unstable)} unstable"
+        )
+
+
+def consistency(runs: list[list[Assessment]], flag_below: float = 1.0) -> ConsistencyReport:
+    """Compare repeated runs over identical input.
+
+    Findings whose factor values disagree across runs are listed as unstable.
+    Per the design, those go to a human rather than being averaged.
+    """
+    if not runs:
+        return ConsistencyReport(0, 0)
+
+    by_finding: dict[str, list[Assessment]] = defaultdict(list)
+    for run in runs:
+        for a in run:
+            by_finding[a.finding.finding_id].append(a)
+
+    factors: list[Factor] = ["privacy_exposure", "regulatory_exposure"]
+    agreement: dict[str, list[float]] = {f: [] for f in factors}
+    sds, flips, unstable = [], [], []
+
+    for fid, versions in by_finding.items():
+        stable = True
+        for factor in factors:
+            values = [
+                v.factor(factor).value.value for v in versions if v.factor(factor) is not None
+            ]
+            if not values:
+                continue
+            modal = Counter(values).most_common(1)[0][1]
+            share = modal / len(values)
+            agreement[factor].append(share)
+            if share < flag_below:
+                stable = False
+
+        scores = [v.composite_score for v in versions if v.composite_score is not None]
+        if len(scores) > 1:
+            sds.append(pstdev(scores))
+        tiers = {v.tier for v in versions if v.tier}
+        if len(tiers) > 1:
+            flips.append(fid)
+            stable = False
+        if not stable:
+            unstable.append(fid)
+
+    return ConsistencyReport(
+        n_findings=len(by_finding),
+        n_runs=len(runs),
+        factor_agreement={f: (mean(v) if v else 1.0) for f, v in agreement.items()},
+        mean_score_sd=mean(sds) if sds else 0.0,
+        tier_flip_rate=len(flips) / len(by_finding) if by_finding else 0.0,
+        unstable=sorted(unstable),
+    )
+
+
+# --------------------------------------------------------------------------
+# 3. Explanation audit
+# --------------------------------------------------------------------------
+
+
+@dataclass
+class AuditReport:
+    n: int
+    unsupported: list[tuple[str, str]]
+    missing_factors: list[tuple[str, str]]
+    mean_confidence: float
+
+    @property
+    def unsupported_rate(self) -> float:
+        return len(self.unsupported) / self.n if self.n else 0.0
+
+
+def audit(assessments: list[Assessment]) -> AuditReport:
+    """Automated half of the explanation check: are the citations real?
+
+    The other half, whether the cited passage actually supports the claim, is a
+    manual read of a sample. This only catches citations to evidence that was
+    never retrieved.
+    """
+    unsupported, missing, confidences = [], [], []
+    for a in assessments:
+        for factor in a.unsupported_claims():
+            unsupported.append((a.finding.finding_id, factor))
+        for factor in ("privacy_exposure", "regulatory_exposure"):
+            fv = a.factor(factor)
+            if fv is None:
+                missing.append((a.finding.finding_id, factor))
+            else:
+                confidences.append(fv.confidence)
+    return AuditReport(
+        n=len(assessments),
+        unsupported=unsupported,
+        missing_factors=missing,
+        mean_confidence=mean(confidences) if confidences else 0.0,
+    )

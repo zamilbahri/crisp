@@ -1,0 +1,234 @@
+"""Command line entry point.
+
+    crisp fetch [--freeze]   refresh KEV and EPSS into the cache
+    crisp corpus-report      chunk counts per regulatory source
+    crisp demo [--runs N]    offline end-to-end run on the sample organization
+    crisp run --org FILE     the real pipeline, needs a model and a corpus
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from .config import ORG, OUTPUTS, RunConfig
+from .corpus import coverage_report, load_corpus
+from .evaluation import audit, consistency, rank_movement
+from .factors import extract_factor, get_provider
+from .models import Asset, Assessment, Finding, ImportedSignals
+from .retrieval import KeywordIndex
+from .scoring import chaining_baseline, rank_by_epss_kev, rank_by_system, score_all
+
+
+def load_org(path: Path) -> tuple[dict[str, Asset], list[Finding]]:
+    raw = yaml.safe_load(path.read_text())
+    assets = {a["asset_id"]: Asset(**a) for a in raw["assets"]}
+    findings = [Finding(**f) for f in raw.get("findings", [])]
+    return assets, findings
+
+
+def imported_for(finding: Finding, asset: Asset, offline: bool) -> ImportedSignals:
+    """Build the imported signal block.
+
+    Offline mode uses placeholder values so the pipeline is runnable without
+    network access. Never report results from offline mode.
+    """
+    criticality = {"internet": 5, "partner": 4, "internal": 3, "isolated": 1}[
+        asset.network_exposure.value
+    ]
+    if offline:
+        stub = {
+            "CVE-2021-44228": (10.0, 0.94, True),
+            "CVE-2023-4863": (8.8, 0.71, True),
+            "CVE-2014-0160": (7.5, 0.88, True),
+            "CVE-2017-5638": (10.0, 0.97, True),
+            "CVE-2019-0708": (9.8, 0.92, True),
+            "CVE-2020-1472": (10.0, 0.96, True),
+            "CVE-2023-44487": (7.5, 0.08, False),
+            "CVE-2022-40674": (8.1, 0.004, False),
+        }
+        cvss, epss, kev = stub.get(finding.cve_id, (5.0, 0.01, False))
+        return ImportedSignals(
+            cvss_base_score=cvss, epss_score=epss, in_kev=kev, asset_criticality=criticality
+        )
+
+    from .sources import load_cve, load_epss, load_kev, parse_cvss
+
+    record = load_cve(finding.cve_id)
+    score, vector = parse_cvss(record)
+    epss = load_epss([finding.cve_id]).get(finding.cve_id, {})
+    kev = load_kev()
+    return ImportedSignals(
+        cvss_base_score=score,
+        cvss_vector=vector,
+        epss_score=epss.get("score"),
+        epss_percentile=epss.get("percentile"),
+        in_kev=finding.cve_id in kev,
+        kev_date_added=kev.get(finding.cve_id),
+        asset_criticality=criticality,
+    )
+
+
+def describe(finding: Finding, offline: bool) -> str:
+    if offline:
+        return f"{finding.product} {finding.version or ''} remote code execution or data exposure".strip()
+    from .sources import description, load_cve
+
+    return description(load_cve(finding.cve_id)) or finding.product
+
+
+def one_run(org_path: Path, cfg: RunConfig, offline: bool, run_id: str) -> list[Assessment]:
+    assets, findings = load_org(org_path)
+    chunks = load_corpus()
+    if not chunks:
+        print("[crisp] no corpus chunks found. See data/corpus/README.md", file=sys.stderr)
+    index = KeywordIndex(chunks)
+    provider = get_provider("stub" if offline else cfg.model)
+
+    results: list[Assessment] = []
+    for finding in findings:
+        asset = assets[finding.asset_id]
+        desc = describe(finding, offline)
+        assessment = Assessment(
+            finding=finding,
+            imported=imported_for(finding, asset, offline),
+            model=provider.name,
+            prompt_version=cfg.prompt_version,
+            run_id=run_id,
+        )
+        for factor in ("privacy_exposure", "regulatory_exposure"):
+            value, evidence, flags = extract_factor(
+                factor, finding, asset, desc, index, cfg, provider=provider
+            )
+            if value:
+                assessment.factors.append(value)
+            assessment.evidence.extend(
+                e for e in evidence if e.evidence_id not in {x.evidence_id for x in assessment.evidence}
+            )
+            assessment.flags.extend(flags)
+        results.append(assessment)
+
+    return score_all(results, cfg)
+
+
+def cmd_demo(args: argparse.Namespace) -> int:
+    cfg = RunConfig(repeats=args.runs)
+    org_path = Path(args.org)
+    runs = [one_run(org_path, cfg, offline=True, run_id=f"demo-{i}") for i in range(args.runs)]
+    latest = runs[-1]
+
+    baseline = rank_by_epss_kev(latest)
+    system = rank_by_system(latest)
+
+    print("\n=== Ranked worklist (system) ===")
+    by_id = {a.finding.finding_id: a for a in latest}
+    for i, fid in enumerate(system, 1):
+        a = by_id[fid]
+        p = a.factor("privacy_exposure")
+        r = a.factor("regulatory_exposure")
+        print(
+            f"{i:2}. {fid}  {a.finding.cve_id:<16} {a.finding.asset_id:<8} "
+            f"score {a.composite_score:.3f}  {a.tier:<8} "
+            f"privacy={p.value.value if p else '-':<12} reg={r.value.value if r else '-'}"
+        )
+
+    print("\n=== Rank movement vs EPSS + KEV baseline ===")
+    print(rank_movement(baseline, system, k=min(5, len(system))).summary())
+
+    print("\n=== Chaining decision tree baseline (arXiv:2506.01220) ===")
+    for d in chaining_baseline(latest)[:5]:
+        print(f"  {d.finding_id}  {d.category:<9} {d.action:<28} {d.rationale}")
+
+    if args.runs > 1:
+        print("\n=== Consistency ===")
+        print(consistency(runs).summary())
+
+    print("\n=== Explanation audit ===")
+    rep = audit(latest)
+    print(f"  unsupported citations: {rep.unsupported_rate:.0%}   mean confidence: {rep.mean_confidence:.2f}")
+    if rep.missing_factors:
+        print(f"  missing factors: {rep.missing_factors}")
+
+    out = OUTPUTS / "demo_results.json"
+    out.write_text(json.dumps([json.loads(a.model_dump_json()) for a in latest], indent=1))
+    print(f"\nWrote {out}")
+    print("\nOffline demo: imported signals and factor values are placeholders. Not results.")
+    return 0
+
+
+def cmd_fetch(args: argparse.Namespace) -> int:
+    from .sources import freeze_snapshot, load_epss, load_kev
+
+    assets, findings = load_org(Path(args.org))
+    kev = load_kev(refresh=True)
+    print(f"KEV entries: {len(kev)}")
+    cves = sorted({f.cve_id for f in findings})
+    epss = load_epss(cves, refresh=True)
+    print(f"EPSS scores fetched: {sum(1 for v in epss.values() if v)}/{len(cves)}")
+    if args.freeze:
+        print(f"Snapshot written to {freeze_snapshot()}")
+    return 0
+
+
+def cmd_corpus_report(args: argparse.Namespace) -> int:
+    chunks = load_corpus()
+    counts = coverage_report(chunks)
+    print(f"{len(chunks)} chunks total\n")
+    for source, n in counts.items():
+        mark = "ok " if n else "EMPTY"
+        print(f"  [{mark}] {source:<14} {n:>4}")
+    if any(n == 0 for n in counts.values()):
+        print("\nEmpty sources cannot ground a factor. See data/corpus/README.md")
+    return 0
+
+
+def cmd_run(args: argparse.Namespace) -> int:
+    cfg = RunConfig(repeats=args.runs)
+    runs = [one_run(Path(args.org), cfg, offline=False, run_id=f"run-{i}") for i in range(args.runs)]
+    payload: dict[str, Any] = {
+        "config": cfg.to_dict(),
+        "runs": [[json.loads(a.model_dump_json()) for a in r] for r in runs],
+    }
+    out = OUTPUTS / f"{args.name}.json"
+    out.write_text(json.dumps(payload, indent=1))
+    print(f"Wrote {out}")
+    if args.runs > 1:
+        print(consistency(runs).summary())
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="crisp")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    default_org = str(ORG / "sample_org.yaml")
+
+    p = sub.add_parser("demo", help="offline end-to-end run, no model or network needed")
+    p.add_argument("--org", default=default_org)
+    p.add_argument("--runs", type=int, default=1)
+    p.set_defaults(func=cmd_demo)
+
+    p = sub.add_parser("fetch", help="refresh KEV and EPSS into the cache")
+    p.add_argument("--org", default=default_org)
+    p.add_argument("--freeze", action="store_true", help="snapshot the cache with today's date")
+    p.set_defaults(func=cmd_fetch)
+
+    p = sub.add_parser("corpus-report", help="chunk counts per regulatory source")
+    p.set_defaults(func=cmd_corpus_report)
+
+    p = sub.add_parser("run", help="the real pipeline: live data and a real model")
+    p.add_argument("--org", default=default_org)
+    p.add_argument("--runs", type=int, default=1)
+    p.add_argument("--name", default="run")
+    p.set_defaults(func=cmd_run)
+
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
