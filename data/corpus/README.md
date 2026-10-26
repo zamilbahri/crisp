@@ -4,7 +4,7 @@ One directory per source. Drop markdown or plain text in, split by heading, one
 clause or control per heading. The heading becomes the citation locator, so
 write them the way you want them cited.
 
-    ## Principle 4.7 Safeguards
+    ## Clause 4.7 Safeguards
     Personal information shall be protected by security safeguards...
 
 becomes citation ID `pipeda:principle-4.7-safeguards`.

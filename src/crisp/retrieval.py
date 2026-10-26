@@ -41,7 +41,8 @@ class KeywordIndex:
         self.chunks = chunks
         self.docs = [_tokens(f"{c.heading} {c.text}") for c in chunks]
         self.lengths = [len(d) for d in self.docs]
-        self.avg_len = (sum(self.lengths) / len(self.lengths)) if self.lengths else 0.0
+        self.avg_len = (sum(self.lengths) / len(self.lengths)
+                        ) if self.lengths else 0.0
         self.freqs = [Counter(d) for d in self.docs]
         self.df: Counter[str] = Counter()
         for d in self.docs:
@@ -59,9 +60,11 @@ class KeywordIndex:
                 tf = self.freqs[i].get(term, 0)
                 if not tf:
                     continue
-                idf = math.log(1 + (self.n - self.df[term] + 0.5) / (self.df[term] + 0.5))
+                idf = math.log(
+                    1 + (self.n - self.df[term] + 0.5) / (self.df[term] + 0.5))
                 denom = tf + self.k1 * (
-                    1 - self.b + self.b * (self.lengths[i] / (self.avg_len or 1))
+                    1 - self.b + self.b *
+                    (self.lengths[i] / (self.avg_len or 1))
                 )
                 score += idf * (tf * (self.k1 + 1)) / denom
             if score > 0:
@@ -90,7 +93,8 @@ class EmbeddingIndex:
 
     def search(self, query: str, k: int = 6, sources: list[str] | None = None) -> list[Hit]:
         q = self.model.encode([query], normalize_embeddings=True)[0]
-        scored = [(float(q @ self.matrix[i]), c) for i, c in enumerate(self.chunks)]
+        scored = [(float(q @ self.matrix[i]), c)
+                  for i, c in enumerate(self.chunks)]
         if sources:
             scored = [(s, c) for s, c in scored if c.source in sources]
         scored.sort(key=lambda t: t[0], reverse=True)

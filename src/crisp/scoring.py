@@ -38,8 +38,10 @@ def composite(assessment: Assessment, cfg: RunConfig) -> tuple[float, str]:
     is an experiment, not the default.
     """
     s = assessment.imported
-    privacy = _norm(getattr(assessment.factor("privacy_exposure"), "value", None))
-    regulatory = _norm(getattr(assessment.factor("regulatory_exposure"), "value", None))
+    privacy = _norm(getattr(assessment.factor(
+        "privacy_exposure"), "value", None))
+    regulatory = _norm(getattr(assessment.factor(
+        "regulatory_exposure"), "value", None))
 
     score = (
         cfg.w_epss * (s.epss_score or 0.0)
@@ -49,7 +51,7 @@ def composite(assessment: Assessment, cfg: RunConfig) -> tuple[float, str]:
     )
     # Asset criticality scales the whole thing rather than adding to it: a
     # severe privacy exposure on a throwaway box is still not urgent.
-    score *= 0.6 + 0.1 * s.asset_criticality
+    score *= (0.6 + 0.1 * s.asset_criticality) / 1.1
     score = min(score, 1.0)
 
     # Hard override. Confirmed exploitation on an internet-facing asset holding
@@ -113,7 +115,8 @@ class ChainDecision:
     rationale: str
 
 
-CHAIN_ORDER = {"act_now": 0, "act_soon": 1, "schedule": 2, "track": 3, "defer": 4}
+CHAIN_ORDER = {"act_now": 0, "act_soon": 1,
+               "schedule": 2, "track": 3, "defer": 4}
 
 
 def chaining_baseline(assessments: list[Assessment]) -> list[ChainDecision]:
@@ -128,15 +131,20 @@ def chaining_baseline(assessments: list[Assessment]) -> list[ChainDecision]:
         cvss = s.cvss_base_score or 0.0
         epss = s.epss_score or 0.0
         if s.in_kev:
-            out.append(ChainDecision(a.finding.finding_id, "act_now", "Patch immediately", "Listed in CISA KEV"))
+            out.append(ChainDecision(a.finding.finding_id, "act_now",
+                       "Patch immediately", "Listed in CISA KEV"))
         elif epss >= 0.10:
             cat = "act_soon" if cvss >= 7.0 else "schedule"
-            out.append(ChainDecision(a.finding.finding_id, cat, "Patch this cycle", f"EPSS {epss:.3f} above threshold"))
+            out.append(ChainDecision(a.finding.finding_id, cat,
+                       "Patch this cycle", f"EPSS {epss:.3f} above threshold"))
         elif cvss >= 9.0:
-            out.append(ChainDecision(a.finding.finding_id, "schedule", "Patch next cycle", "Critical severity, no exploitation signal"))
+            out.append(ChainDecision(a.finding.finding_id, "schedule",
+                       "Patch next cycle", "Critical severity, no exploitation signal"))
         elif cvss >= 7.0:
-            out.append(ChainDecision(a.finding.finding_id, "track", "Monitor for exploitation", "High severity, low exploitation likelihood"))
+            out.append(ChainDecision(a.finding.finding_id, "track",
+                       "Monitor for exploitation", "High severity, low exploitation likelihood"))
         else:
-            out.append(ChainDecision(a.finding.finding_id, "defer", "No action required now", "Low severity and low exploitation likelihood"))
+            out.append(ChainDecision(a.finding.finding_id, "defer",
+                       "No action required now", "Low severity and low exploitation likelihood"))
     out.sort(key=lambda d: CHAIN_ORDER[d.category])
     return out

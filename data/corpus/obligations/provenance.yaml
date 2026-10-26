@@ -1,0 +1,57 @@
+# Not loaded by the corpus reader: it only reads .md and .txt.
+# This directory holds the breach reporting duties that both factors may cite.
+# Two sources with different licences, so they are recorded separately.
+
+sources:
+  - id: sor-2018-64
+    title: Breach of Security Safeguards Regulations (SOR/2018-64), made under PIPEDA
+    retrieved_from: https://laws-lois.justice.gc.ca/eng/regulations/SOR-2018-64/FullText.html
+    retrieved_on: 2026-10-25
+    in_force: 2018-11-01
+    licence: >
+      Crown copyright. Reproduced under the Reproduction of Federal Law Order,
+      which permits reproduction without permission provided the reproduction
+      is accurate and not represented as an official version.
+    files:
+      breach-regulations-sor-2018-64.md: Sections 2 to 6, split to subsection level.
+    omitted: >
+      Section 1 (defines "Act" as PIPEDA) and section 7 (coming into force).
+      Both are navigational and would compete for a retrieval slot without
+      being able to support any rating.
+
+  - id: opc-guidance
+    title: >
+      What you need to know about mandatory reporting of breaches of security
+      safeguards. Office of the Privacy Commissioner of Canada.
+    retrieved_from: https://www.priv.gc.ca/en/privacy-topics/business-privacy/breaches-and-safeguards/privacy-breaches-at-your-business/gd_pb_201810/
+    retrieved_on: 2026-10-25
+    issued: 2018-10-29
+    last_modified_by_opc: 2025-08-11
+    licence: >
+      Crown copyright, OPC material rather than statute, so the Reproduction of
+      Federal Law Order does not apply. Reproduced under the Government of
+      Canada non-commercial reproduction terms: accurate reproduction, not
+      represented as an official version, no endorsement implied.
+      See https://www.priv.gc.ca/en/privacy-and-transparency-at-the-opc/terms-and-conditions-of-use/
+    files:
+      opc-breach-reporting-guidance.md: >
+        Part 6 in full, plus three items from Part 1: the definition of real
+        risk of significant harm, the reporting threshold, and responsibility
+        and control.
+    omitted: >
+      The Summary and Answers to Common Questions sections (restate material
+      held elsewhere), Part 2 (a link only), and Parts 3 to 5, which duplicate
+      SOR/2018-64 sections 3 and 6 already held in this directory. The Part 6
+      block quote of PIPEDA clause 4.3.4 was dropped and replaced with a
+      pointer to it, since that clause is already a chunk in pipeda/ and the
+      duplicate would compete for the same retrieval slot.
+    value: >
+      The highest-value source in the corpus for the privacy factor. Part 6 is
+      the decision procedure a rating has to execute: sensitivity plus
+      probability of misuse, with diagnostic questions that map onto fields the
+      asset record already carries, including whether the information is
+      encrypted or anonymized.
+
+related: >
+  The statutory provisions these fill in, PIPEDA sections 10.1 to 10.3 and
+  Schedule 1, are in data/corpus/pipeda/.

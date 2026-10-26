@@ -75,7 +75,8 @@ class EchoProvider:
         # Look only at the asset block. Reading the whole prompt would pick up
         # the word "personal" from the retrieved regulation text and rate every
         # asset as holding personal data.
-        asset_block = user.split("## Affected asset")[-1].split("## Retrieved evidence")[0]
+        asset_block = user.split(
+            "## Affected asset")[-1].split("## Retrieved evidence")[0]
         personal = "personal" in asset_block
         internet = "internet" in asset_block
         if personal and internet:
@@ -86,7 +87,8 @@ class EchoProvider:
             value, conf = "limited", 0.4
         else:
             value, conf = "none", 0.4
-        cite = re.findall(r"\[([a-z0-9_]+:[a-z0-9.\-]+)\]", user)[:1] or ["none:none"]
+        cite = re.findall(r"\[([a-z0-9_]+:[a-z0-9.\-]+)\]",
+                          user)[:1] or ["none:none"]
         return json.dumps(
             {
                 "value": value,
@@ -119,14 +121,113 @@ def load_prompt(factor: Factor, version: str = "v1") -> str:
     return path.read_text(encoding="utf-8")
 
 
+# --------------------------------------------------------------------------
+# Query construction
+# --------------------------------------------------------------------------
+#
+# Retrieval runs against legal and control text, so the query has to be written
+# in that vocabulary rather than in ours. Measured against the PIPEDA corpus,
+# the obvious words are useless: "data", "obligation", "internet", "network"
+# and "database" appear in zero chunks, while "personal" and "information"
+# appear in most of them and so carry almost no discriminating weight. The
+# terms that actually separate one clause from another are the rare statutory
+# ones: commissioner, notify, unauthorized, significant, sensitivity.
+#
+# So instead of concatenating our own field values, we translate each field
+# into the words the source text uses.
+
+# What the asset holds, in the language of the statute.
+DATA_CLASS_TERMS = {
+    "sensitive_personal": "sensitive personal information medical records higher level of protection",
+    "personal": "personal information about an individual",
+    "confidential": "commercial proprietary information",
+    "internal": "information that is not personal information",
+    "public": "information that is not personal information",
+}
+
+# What the vulnerability lets an attacker do, mapped onto the harm vocabulary
+# of clause 4.7.1 and section 10.1. Matched against the CVE description.
+IMPACT_PATTERNS: list[tuple[str, str]] = [
+    (r"unauth|without auth|bypass|improper access|missing auth",
+     "unauthorized access to personal information"),
+    (r"disclos|leak|expos|read|information disclosure|infoleak",
+     "unauthorized disclosure loss or theft of personal information"),
+    (r"remote code|rce|command inject|arbitrary code|deserial",
+     "unauthorized access use or modification of personal information"),
+    (r"sql inject|path travers|directory travers|file read|dump",
+     "unauthorized access copying of personal information"),
+    (r"modif|tamper|overwrit|integrity|inject",
+     "unauthorized modification of personal information"),
+    (r"denial of service|dos|crash|exhaust|availab",
+     "loss of personal information availability of records"),
+    (r"privilege escal|elevat",
+     "unauthorized access beyond need-to-know restricted access"),
+    (r"credential|password|session|token|authentication",
+     "passwords and encryption technological measures"),
+]
+
+# Reachability, in terms the sources actually use.
+EXPOSURE_TERMS = {
+    "internet": "third party unauthorized access by persons outside the organization",
+    "partner": "transferred to a third party for processing comparable level of protection",
+    "internal": "limiting access on a need-to-know basis security clearances",
+    "isolated": "restricted access physical and organizational measures",
+}
+
+# Anchors per factor, drawn from vocabulary that is rare in the corpus and
+# therefore carries high inverse document frequency.
+FACTOR_ANCHORS = {
+    "privacy_exposure": (
+        "real risk of significant harm sensitivity of the personal information "
+        "probability that the information will be misused notify the individual "
+        "report to the Commissioner identity theft humiliation financial loss"
+    ),
+    "regulatory_exposure": (
+        "security safeguards technical vulnerability management control "
+        "requirement audit finding protect detect respond configuration "
+        "access control patch remediation"
+    ),
+}
+
+
+def impact_terms(cve_description: str) -> str:
+    """Translate a CVE description into the harm vocabulary of the corpus.
+
+    Returns an empty string when nothing matches, which is a signal worth
+    seeing rather than hiding: it means the description gave us nothing the
+    regulation can be matched against.
+    """
+    text = cve_description.lower()
+    hits = [terms for pattern,
+            terms in IMPACT_PATTERNS if re.search(pattern, text)]
+    seen, out = set(), []
+    for phrase in hits:
+        for word in phrase.split():
+            if word not in seen:
+                seen.add(word)
+                out.append(word)
+    return " ".join(out)
+
+
 def build_query(finding: Finding, asset: Asset, cve_description: str, factor: Factor) -> str:
-    data = ", ".join(d.value for d in asset.data_classes) or "no classified data"
-    focus = (
-        "personal data breach notification obligation"
-        if factor == "privacy_exposure"
-        else "security control failure and compliance obligation"
-    )
-    return f"{cve_description} {asset.business_function} {data} {asset.network_exposure.value} {focus}"
+    """Build the retrieval query for one factor.
+
+    The CVE description is deliberately not included verbatim. Product names,
+    version strings and CWE jargon match nothing in legal or control text, and
+    they dilute the terms that do match.
+    """
+    parts = [
+        impact_terms(cve_description),
+        " ".join(DATA_CLASS_TERMS.get(d.value, "")
+                 for d in asset.data_classes),
+        EXPOSURE_TERMS.get(asset.network_exposure.value, ""),
+        FACTOR_ANCHORS.get(factor, ""),
+    ]
+    if not asset.data_classes:
+        parts.append("information that is not personal information")
+    if asset.record_count and asset.record_count > 1000:
+        parts.append("amount and distribution of the information")
+    return " ".join(p for p in parts if p).strip()
 
 
 def format_evidence(hits: list[Hit]) -> tuple[str, list[Evidence]]:
@@ -135,7 +236,8 @@ def format_evidence(hits: list[Hit]) -> tuple[str, list[Evidence]]:
     lines, evidence = [], []
     for hit in hits:
         chunk = hit.chunk
-        lines.append(f"[{chunk.evidence_id}] {chunk.heading}\n{chunk.text.strip()}")
+        lines.append(
+            f"[{chunk.evidence_id}] {chunk.heading}\n{chunk.text.strip()}")
         evidence.append(chunk.to_evidence())
     return "\n\n".join(lines), evidence
 
@@ -161,7 +263,8 @@ def extract_factor(
     provider = provider or get_provider(cfg.model)
     flags: list[str] = []
 
-    hits = retrieve_for_factor(index, factor, build_query(finding, asset, cve_description, factor), k=cfg.retrieval_k)
+    hits = retrieve_for_factor(index, factor, build_query(
+        finding, asset, cve_description, factor), k=cfg.retrieval_k)
     if not hits:
         return None, [], [f"{factor}:no_evidence_retrieved"]
 

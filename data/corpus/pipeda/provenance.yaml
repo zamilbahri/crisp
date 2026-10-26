@@ -1,0 +1,22 @@
+# Not loaded by the corpus reader: it only reads .md and .txt.
+source: Personal Information Protection and Electronic Documents Act (S.C. 2000, c. 5), Schedule 1
+retrieved_from: https://laws-lois.justice.gc.ca/eng/acts/p-8.6/FullText.html
+retrieved_on: 2026-10-20
+licence: >
+  Crown copyright. Reproduced under the Reproduction of Federal Law Order,
+  which permits reproduction without permission provided the reproduction is
+  accurate and not represented as an official version.
+files:
+  definitions.md: Section 2(1) interpretation, the definitions the other files depend on.
+  schedule1-principles.md: Schedule 1, the fair information principles, clauses 4.1 to 4.10, split to sub-clause level.
+  division-1.1-breaches.md: Part 1, Division 1.1, sections 10.1 to 10.3, split to subsection level.
+notes: >
+  Text reproduced verbatim. Only the headings were written by me, as citation
+  locators. Marginal notes and amendment citations (2015, c. 32, s. 10) were
+  removed as navigational furniture. Subsections are written 10.1-1 rather than
+  10.1(1) because the locator slug strips parentheses, which would render
+  10.1(1) as 10.11.
+related: >
+  The Breach of Security Safeguards Regulations (SOR/2018-64), which prescribe
+  the report content, notification content and record retention period under
+  sections 10.1 and 10.3, are in data/corpus/obligations/.
