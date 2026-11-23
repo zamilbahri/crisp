@@ -29,6 +29,20 @@ SOURCES = {
 
 HEADING = re.compile(r"^(#{1,4})\s+(.*)$")
 
+# Notes-to-self that live alongside the source text but must never become
+# citable chunks. A file is skipped if its stem starts with an underscore or
+# matches one of these names. This rule exists because an ISO placeholder file
+# reading "Replace this with the real control text" was briefly retrievable as
+# evidence, which is the most embarrassing failure this corpus could have.
+NON_SOURCE_STEMS = {"readme", "notes", "todo", "index"}
+
+
+def is_source_file(path: Path) -> bool:
+    if path.suffix.lower() not in {".md", ".txt"}:
+        return False
+    stem = path.stem.lower()
+    return not (stem.startswith("_") or stem in NON_SOURCE_STEMS)
+
 
 @dataclass
 class Chunk:
@@ -64,7 +78,8 @@ def split_markdown(source: str, path: Path) -> list[Chunk]:
         body = "\n".join(buf).strip()
         if body:
             chunks.append(
-                Chunk(source=source, locator=_slug(heading), heading=heading, text=body)
+                Chunk(source=source, locator=_slug(
+                    heading), heading=heading, text=body)
             )
 
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -86,9 +101,10 @@ def load_corpus(root: Path | None = None) -> list[Chunk]:
         source = source_dir.name
         if source not in SOURCES:
             # Still usable, but flag it so citations stay to known sources.
-            print(f"[corpus] warning: unregistered source directory '{source}'")
+            print(
+                f"[corpus] warning: unregistered source directory '{source}'")
         for f in sorted(source_dir.glob("*")):
-            if f.suffix.lower() in {".md", ".txt"}:
+            if is_source_file(f):
                 out.extend(split_markdown(source, f))
     return out
 
