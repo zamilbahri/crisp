@@ -48,7 +48,10 @@ def main() -> None:
     ap.add_argument("path", type=Path)
     ap.add_argument("--mismatch", action="store_true",
                     help="only show factors whose rationale implies a stronger value")
-    ap.add_argument("--run", type=int, default=-1, help="which run to read (default: last)")
+    ap.add_argument("--unsupported", action="store_true",
+                    help="only show factors citing evidence that was never retrieved")
+    ap.add_argument("--run", type=int, default=-1,
+                    help="which run to read (default: last)")
     args = ap.parse_args()
 
     runs = load(args.path)
@@ -57,15 +60,22 @@ def main() -> None:
           f"{len(assessments)} findings\n")
 
     suspect = 0
+    bad_cites = 0
     for a in assessments:
         header_done = False
+        retrieved = {e.get("evidence_id") for e in a.get("evidence", [])}
         for f in a.get("factors", []):
             rationale = (f.get("rationale") or "").lower()
             hits = [p for p in SEVERE_LANGUAGE if p in rationale]
             implied_severe = bool(hits)
             assigned = f.get("value", "?")
-            flagged = implied_severe and ORDER.get(assigned, 9) < ORDER["severe"]
+            flagged = implied_severe and ORDER.get(
+                assigned, 9) < ORDER["severe"]
+            cites = f.get("citations", [])
+            missing = [c for c in cites if c not in retrieved]
             if args.mismatch and not flagged:
+                continue
+            if args.unsupported and not missing:
                 continue
             if not header_done:
                 print(f"{a['finding']['finding_id']}  {a['finding']['cve_id']}  "
@@ -75,15 +85,27 @@ def main() -> None:
             mark = "  <-- rationale implies severe" if flagged else ""
             if flagged:
                 suspect += 1
-            print(f"   {f.get('factor')}: {assigned}  (conf {f.get('confidence')}){mark}")
+            print(
+                f"   {f.get('factor')}: {assigned}  (conf {f.get('confidence')}){mark}")
             print(f"     {f.get('rationale')}")
-            print(f"     cites: {', '.join(f.get('citations', [])) or '(none)'}")
+            if cites:
+                shown = ", ".join(f"{c} [NOT RETRIEVED]" if c in missing else c
+                                  for c in cites)
+            else:
+                shown = "(none)"
+            print(f"     cites: {shown}")
+            if missing:
+                bad_cites += len(missing)
             if flagged:
                 print(f"     matched: {', '.join(hits)}")
         if header_done:
             print()
 
+    all_cites = sum(len(f.get("citations", []))
+                    for a in assessments for f in a.get("factors", []))
     flags = [x for a in assessments for x in a.get("flags", [])]
+    print(f"citations not in retrieved evidence: {bad_cites}/{all_cites}"
+          + (f"  ({bad_cites / all_cites:.0%})" if all_cites else ""))
     print(f"value/rationale mismatches: {suspect}")
     print(f"flags raised: {len(flags)}")
     for x in sorted(set(flags)):
