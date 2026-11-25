@@ -49,6 +49,16 @@ def load_org(path: Path) -> tuple[dict[str, Asset], list[Finding]]:
     return assets, findings
 
 
+def org_scope(path: Path) -> list[str]:
+    """The frameworks this organization is subject to, from the org file.
+
+    Retrieval is narrowed to these, so a loaded corpus source cannot ground a
+    rating for an organization the instrument does not apply to.
+    """
+    raw = yaml.safe_load(path.read_text())
+    return [str(f) for f in raw.get("in_scope_frameworks", [])]
+
+
 def imported_for(finding: Finding, asset: Asset, offline: bool) -> ImportedSignals:
     """Build the imported signal block.
 
@@ -101,6 +111,7 @@ def describe(finding: Finding, offline: bool) -> str:
 
 def one_run(org_path: Path, cfg: RunConfig, offline: bool, run_id: str) -> list[Assessment]:
     assets, findings = load_org(org_path)
+    in_scope = org_scope(org_path)
     chunks = load_corpus()
     if not chunks:
         print("[crisp] no corpus chunks found. See data/corpus/README.md", file=sys.stderr)
@@ -115,7 +126,8 @@ def one_run(org_path: Path, cfg: RunConfig, offline: bool, run_id: str) -> list[
     n = len(findings)
     if show:
         print(f"[crisp] {run_id}: {n} findings, model={provider.name}, "
-              f"prompt={cfg.prompt_version}", file=sys.stderr, flush=True)
+              f"prompt={cfg.prompt_version}, scope={','.join(in_scope) or 'unrestricted'}",
+              file=sys.stderr, flush=True)
 
     results: list[Assessment] = []
     for i, finding in enumerate(findings, 1):
@@ -134,7 +146,8 @@ def one_run(org_path: Path, cfg: RunConfig, offline: bool, run_id: str) -> list[
         )
         for factor in ("privacy_exposure", "regulatory_exposure"):
             value, evidence, flags = extract_factor(
-                factor, finding, asset, desc, index, cfg, provider=provider
+                factor, finding, asset, desc, index, cfg, provider=provider,
+                in_scope=in_scope,
             )
             if value:
                 assessment.factors.append(value)

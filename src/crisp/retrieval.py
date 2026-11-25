@@ -11,6 +11,8 @@ retrieved text is not automatically better.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 import math
 import re
 from collections import Counter
@@ -105,5 +107,36 @@ FACTOR_SOURCES = {
 }
 
 
-def retrieve_for_factor(index, factor: str, query: str, k: int = 6) -> list[Hit]:
-    return index.search(query, k=k, sources=FACTOR_SOURCES.get(factor))
+# Which legal instrument each corpus source belongs to. Needed because source
+# names and framework names are not one to one: the breach regulations and the
+# Privacy Commissioner guidance in `obligations` are PIPEDA instruments, so an
+# organization in scope for PIPEDA is in scope for both.
+SOURCE_FRAMEWORK = {
+    "pipeda": "pipeda",
+    "obligations": "pipeda",
+    "gdpr": "gdpr",
+    "nist_csf": "nist_csf",
+}
+
+
+def sources_for(factor: str, in_scope: Iterable[str] | None = None) -> list[str]:
+    """Sources this factor may cite, narrowed to the frameworks in scope.
+
+    Without this, a corpus source is citable for every organization simply
+    because it is loaded. An Ontario-only provider would be able to ground a
+    privacy rating in GDPR Article 33, and the citation audit would score it as
+    supported, because the citation does resolve to a real chunk with real
+    text. The error is in relevance, not in resolution, so only scope can catch
+    it. `in_scope_frameworks` in the org file is the authority.
+    """
+    allowed = FACTOR_SOURCES.get(factor, [])
+    if in_scope is None:
+        return allowed
+    scope = {f.lower() for f in in_scope}
+    return [s for s in allowed if SOURCE_FRAMEWORK.get(s, s) in scope]
+
+
+def retrieve_for_factor(
+    index, factor: str, query: str, k: int = 6, in_scope: Iterable[str] | None = None
+) -> list[Hit]:
+    return index.search(query, k=k, sources=sources_for(factor, in_scope))

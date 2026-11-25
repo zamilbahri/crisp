@@ -299,12 +299,24 @@ def extract_factor(
     cfg: RunConfig,
     provider: Provider | None = None,
     max_retries: int = 2,
+    in_scope: list[str] | None = None,
 ) -> tuple[FactorValue | None, list[Evidence], list[str]]:
-    """Score one factor. Returns (value, evidence used, flags)."""
+    """Score one factor. Returns (value, evidence used, flags).
+
+    `in_scope` is the organization's in_scope_frameworks. It narrows which
+    corpus sources may be retrieved, so a framework the organization is not
+    subject to cannot become the grounds for a rating.
+    """
     provider = provider or get_provider(cfg.model)
     flags: list[str] = []
 
-    hits = retrieve_for_factor(index, factor, build_query(finding, asset, cve_description, factor), k=cfg.retrieval_k)
+    hits = retrieve_for_factor(
+        index,
+        factor,
+        build_query(finding, asset, cve_description, factor),
+        k=cfg.retrieval_k,
+        in_scope=in_scope,
+    )
     if not hits:
         return None, [], [f"{factor}:no_evidence_retrieved"]
 
