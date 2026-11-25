@@ -87,32 +87,3 @@ For a real run you need: a populated `data/corpus/`, a model
    automatically.
 5. **Never report numbers from a stub or offline run.** The demo prints a
    reminder for a reason.
-
-## Where this is going
-
-Weeks refer to the Fall 2026 work plan.
-
-- [x] Week 3: repository, schemas, scoring, evaluation harness, offline demo
-- [ ] Week 4: expand `sample_org.yaml` from 6 assets to 40 to 60, with owners,
-      data classes and dependencies filled in consistently
-- [ ] Week 4: build the real regulatory corpus, starting with PIPEDA Schedule 1
-      and the breach reporting provisions. The placeholders must go.
-- [ ] Week 5: embedding index, and a retrieval quality check before trusting any
-      factor output
-- [ ] Week 6: first real end-to-end run against a local model. **M2**
-- [ ] Week 7: hand-build the reference set and get a second rater on a subset
-- [ ] Week 8: wire up the full baseline comparison including `chaining_baseline`
-- [ ] Week 9: main experiments, 5+ repeats per finding for the consistency
-      numbers. **M3**
-- [ ] Week 10: ablations, manual explanation audit on a sample
-- [ ] Weeks 11 to 13: report, reproducibility check, final presentation. **M4**
-
-## Open questions for the supervisor
-
-1. Should privacy and regulatory exposure stay on the same four-level scale, or
-   does regulatory exposure need a binary "reporting duty engaged" flag
-   alongside the level?
-2. Is one rater plus a second opinion on a subset enough, or should the second
-   rater cover the whole reference set?
-3. The synthetic organization is currently a healthcare provider in Ontario,
-   which makes PIPEDA and PHIPA both relevant. Is PHIPA in scope or out?
