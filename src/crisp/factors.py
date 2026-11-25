@@ -75,8 +75,7 @@ class EchoProvider:
         # Look only at the asset block. Reading the whole prompt would pick up
         # the word "personal" from the retrieved regulation text and rate every
         # asset as holding personal data.
-        asset_block = user.split(
-            "## Affected asset")[-1].split("## Retrieved evidence")[0]
+        asset_block = user.split("## Affected asset")[-1].split("## Retrieved evidence")[0]
         personal = "personal" in asset_block
         internet = "internet" in asset_block
         if personal and internet:
@@ -87,8 +86,7 @@ class EchoProvider:
             value, conf = "limited", 0.4
         else:
             value, conf = "none", 0.4
-        cite = re.findall(r"\[([a-z0-9_]+:[a-z0-9.\-]+)\]",
-                          user)[:1] or ["none:none"]
+        cite = re.findall(r"\[([a-z0-9_]+:[a-z0-9.\-]+)\]", user)[:1] or ["none:none"]
         return json.dumps(
             {
                 "value": value,
@@ -198,8 +196,7 @@ def impact_terms(cve_description: str) -> str:
     regulation can be matched against.
     """
     text = cve_description.lower()
-    hits = [terms for pattern,
-            terms in IMPACT_PATTERNS if re.search(pattern, text)]
+    hits = [terms for pattern, terms in IMPACT_PATTERNS if re.search(pattern, text)]
     seen, out = set(), []
     for phrase in hits:
         for word in phrase.split():
@@ -218,8 +215,7 @@ def build_query(finding: Finding, asset: Asset, cve_description: str, factor: Fa
     """
     parts = [
         impact_terms(cve_description),
-        " ".join(DATA_CLASS_TERMS.get(d.value, "")
-                 for d in asset.data_classes),
+        " ".join(DATA_CLASS_TERMS.get(d.value, "") for d in asset.data_classes),
         EXPOSURE_TERMS.get(asset.network_exposure.value, ""),
         FACTOR_ANCHORS.get(factor, ""),
     ]
@@ -236,8 +232,7 @@ def format_evidence(hits: list[Hit]) -> tuple[str, list[Evidence]]:
     lines, evidence = [], []
     for hit in hits:
         chunk = hit.chunk
-        lines.append(
-            f"[{chunk.evidence_id}] {chunk.heading}\n{chunk.text.strip()}")
+        lines.append(f"[{chunk.evidence_id}] {chunk.heading}\n{chunk.text.strip()}")
         evidence.append(chunk.to_evidence())
     return "\n\n".join(lines), evidence
 
@@ -263,8 +258,7 @@ def extract_factor(
     provider = provider or get_provider(cfg.model)
     flags: list[str] = []
 
-    hits = retrieve_for_factor(index, factor, build_query(
-        finding, asset, cve_description, factor), k=cfg.retrieval_k)
+    hits = retrieve_for_factor(index, factor, build_query(finding, asset, cve_description, factor), k=cfg.retrieval_k)
     if not hits:
         return None, [], [f"{factor}:no_evidence_retrieved"]
 

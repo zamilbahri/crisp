@@ -31,15 +31,13 @@ SANDBOX = Asset(
     network_exposure=NetworkExposure.ISOLATED,
 )
 
-FINDING = Finding(finding_id="F-1", cve_id="CVE-2021-44228",
-                  asset_id="APP-001", product="Log4j")
+FINDING = Finding(finding_id="F-1", cve_id="CVE-2021-44228", asset_id="APP-001", product="Log4j")
 DESC = "Allows unauthenticated remote attackers to execute arbitrary code and disclose sensitive information."
 
 # Words that appear in zero chunks of the PIPEDA corpus. Putting any of these
 # in a query is wasted budget, and their presence usually means someone has
 # started writing queries in our vocabulary again.
-DEAD_TERMS = {"obligation", "internet", "network",
-              "database", "server", "cve", "cvss"}
+DEAD_TERMS = {"obligation", "internet", "network", "database", "server", "cve", "cvss"}
 
 
 def test_query_avoids_terms_absent_from_the_corpus():
@@ -70,13 +68,11 @@ def test_query_reflects_what_the_asset_holds():
 
 def test_impact_terms_are_empty_when_nothing_matches():
     """An unmatched description is a signal, not something to paper over."""
-    assert impact_terms(
-        "A cosmetic rendering issue in the print preview dialog.") == ""
+    assert impact_terms("A cosmetic rendering issue in the print preview dialog.") == ""
 
 
 def test_impact_terms_map_disclosure_language():
-    terms = impact_terms(
-        "Information disclosure allows a remote attacker to read arbitrary files.")
+    terms = impact_terms("Information disclosure allows a remote attacker to read arbitrary files.")
     assert "disclosure" in terms and "unauthorized" in terms
 
 
@@ -92,3 +88,47 @@ def test_retrieval_surfaces_the_clauses_a_rating_needs(prefix):
     q = build_query(FINDING, PORTAL, DESC, "privacy_exposure")
     hits = retrieve_for_factor(index, "privacy_exposure", q, k=6)
     assert any(h.chunk.locator.startswith(prefix) for h in hits)
+
+
+def test_notes_files_are_not_citable(tmp_path):
+    """A README or placeholder sitting in a corpus directory must never become
+    retrievable evidence. An ISO placeholder reading "replace this with the real
+    control text" was briefly citable, which is the failure this guards."""
+    from crisp.corpus import load_corpus
+
+    src = tmp_path / "pipeda"
+    src.mkdir()
+    (src / "real.md").write_text("## Principle 4.7 Safeguards\n\nReal clause text.\n")
+    (src / "README.md").write_text("## How to load\n\nDownload the act from here.\n")
+    (src / "_notes.md").write_text("## Scratch\n\nAsk Dilli about ISO licensing.\n")
+
+    ids = {c.evidence_id for c in load_corpus(tmp_path)}
+    assert ids == {"pipeda:principle-4.7-safeguards"}
+
+
+def test_regulatory_prompt_examples_cite_resolvable_ids():
+    """The prompt's output example teaches the model what a citation looks like.
+    If it shows an ID that no longer resolves, the model copies it and every
+    regulatory rating gets flagged as unsupported. ISO was dropped once; this
+    catches it happening again."""
+    import json
+    import re
+    from pathlib import Path
+
+    from crisp.corpus import load_corpus
+    from crisp.retrieval import FACTOR_SOURCES
+
+    real = {c.evidence_id for c in load_corpus()}
+    allowed = set(FACTOR_SOURCES["regulatory_exposure"])
+    text = (Path("prompts") / "regulatory_exposure_v2.md").read_text(encoding="utf-8")
+
+    cited = set()
+    for block in re.findall(r"\{.*?\}", text, re.S):
+        try:
+            cited.update(json.loads(block).get("citations", []))
+        except (json.JSONDecodeError, AttributeError):
+            continue
+    assert cited, "no example citations found in the prompt"
+    for c in cited:
+        assert c.split(":")[0] in allowed, f"{c} cites a source the factor may not use"
+        assert c in real, f"{c} does not resolve to a loaded chunk"

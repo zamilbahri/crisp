@@ -23,7 +23,6 @@ SOURCES = {
     "pipeda": "Personal Information Protection and Electronic Documents Act",
     "gdpr": "General Data Protection Regulation (EU) 2016/679",
     "nist_csf": "NIST Cybersecurity Framework 2.0",
-    "iso_27001": "ISO/IEC 27001:2022 Annex A controls",
     "obligations": "Breach notification duties and reporting thresholds",
 }
 
@@ -78,8 +77,7 @@ def split_markdown(source: str, path: Path) -> list[Chunk]:
         body = "\n".join(buf).strip()
         if body:
             chunks.append(
-                Chunk(source=source, locator=_slug(
-                    heading), heading=heading, text=body)
+                Chunk(source=source, locator=_slug(heading), heading=heading, text=body)
             )
 
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -101,8 +99,7 @@ def load_corpus(root: Path | None = None) -> list[Chunk]:
         source = source_dir.name
         if source not in SOURCES:
             # Still usable, but flag it so citations stay to known sources.
-            print(
-                f"[corpus] warning: unregistered source directory '{source}'")
+            print(f"[corpus] warning: unregistered source directory '{source}'")
         for f in sorted(source_dir.glob("*")):
             if is_source_file(f):
                 out.extend(split_markdown(source, f))

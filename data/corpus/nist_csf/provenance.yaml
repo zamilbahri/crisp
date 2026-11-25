@@ -1,0 +1,18 @@
+# Not loaded by the corpus reader: it only reads .md and .txt.
+source: NIST Cybersecurity Framework (CSF) 2.0
+retrieved_from: https://csrc.nist.gov/projects/cprt  (CPRT, JSON export)
+licence: >
+  US Government work, not subject to copyright in the United States.
+  NIST publications are in the public domain.
+files:
+  '*.md': One file per CSF function, split to subcategory level.
+omitted: >
+  Functions, categories and implementation examples. Only subcategories
+  are loaded: the outcome statement is the unit a control-failure claim
+  should cite, and the examples would roughly quintuple the chunk count
+  while competing for the same six retrieval slots.
+omitted_withdrawn: >
+  79 subcategories retired in CSF 2.0 (carried in the CPRT export
+  as combined 1.1 + 2.0 content, marked by WR-<id> elements) are not loaded.
+  Citing a withdrawn control would be a factual error.
+chunks: 106

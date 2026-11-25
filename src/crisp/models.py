@@ -112,7 +112,7 @@ class Evidence(BaseModel):
     """A retrieved passage. Every factor claim must point at one of these."""
 
     evidence_id: str
-    source: str  # e.g. "nvd", "pipeda", "gdpr", "nist_csf", "iso_27001", "asset_inventory"
+    source: str  # e.g. "nvd", "pipeda", "gdpr", "nist_csf", "obligations", "asset_inventory"
     locator: str  # section number, CVE id, asset id
     text: str
     retrieved_at: date | None = None

@@ -24,11 +24,14 @@ under the frameworks in the retrieved evidence?
 ## Rules
 
 1. Map the vulnerability to specific controls from the retrieved evidence.
-   Name them. "Violates ISO 27001" without a control reference is not an answer.
+   Name them. "Violates NIST CSF" without a subcategory reference is not an answer.
 2. Cite at least one evidence ID in square brackets, exactly as given. Never
    cite an ID you were not shown.
 3. Scope matters. If the asset record does not place the system in scope for a
    framework, say so and rate accordingly.
+3a. Cite the full evidence ID as shown, including the trailing words.
+   `nist_csf:pr.ps-02-platform-security`, not `nist_csf:pr.ps-02`. A truncated
+   ID does not resolve and will be flagged as unsupported.
 4. Do not restate the privacy assessment. Personal data handling is scored
    separately. Focus on controls and compliance obligations.
 5. Keep the rationale to one or two sentences naming the control and the
@@ -43,6 +46,6 @@ JSON only. No prose before or after.
   "value": "none | limited | significant | severe",
   "confidence": 0.0,
   "rationale": "one or two sentences",
-  "citations": ["iso_27001:a.8.8", "nist_csf:pr.ps-02"]
+  "citations": ["nist_csf:pr.ps-02-platform-security", "nist_csf:id.ra-01-risk-assessment"]
 }
 ```

@@ -67,9 +67,6 @@ JSON only. No prose before or after.
   "value": "none | limited | significant | severe",
   "confidence": 0.0,
   "rationale": "one or two sentences",
-  "citations": [
-    "pipeda:clause-4.7.2-safeguards-proportionate-to-sensitivity",
-    "pipeda:section-10.1-7-definition-of-significant-harm"
-  ]
+  "citations": ["pipeda:clause-4.7.2-safeguards-proportionate-to-sensitivity", "pipeda:section-10.1-7-definition-of-significant-harm"]
 }
 ```

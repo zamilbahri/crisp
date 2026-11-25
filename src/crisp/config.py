@@ -34,7 +34,7 @@ class RunConfig:
 
     model: str = os.getenv("CRISP_MODEL", "local:llama3.1:8b")
     temperature: float = 0.0
-    prompt_version: str = "v1"
+    prompt_version: str = "v2"
     retrieval_k: int = 6
     repeats: int = 1  # raise to 5+ for the consistency experiment
     seed: int = 0

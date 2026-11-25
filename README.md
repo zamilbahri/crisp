@@ -14,10 +14,10 @@ literature already does both better than a one-semester project could.
 
 The project scores the two factors nobody in the reviewed literature scores:
 
-| Factor                             | Grounded in                                                               |
-| ---------------------------------- | ------------------------------------------------------------------------- |
-| Privacy exposure                   | PIPEDA, GDPR, the asset's data classification, breach notification duties |
-| Regulatory and compliance exposure | NIST CSF subcategories, ISO/IEC 27001 Annex A controls                    |
+| Factor | Grounded in |
+|---|---|
+| Privacy exposure | PIPEDA, GDPR, the asset's data classification, breach notification duties |
+| Regulatory and compliance exposure | NIST CSF 2.0 subcategories, breach notification duties |
 
 **Research question.** Can a retrieval-grounded LLM assign consistent,
 evidence-backed privacy and compliance exposure ratings, and does adding them to
@@ -106,3 +106,13 @@ Weeks refer to the Fall 2026 work plan.
       numbers. **M3**
 - [ ] Week 10: ablations, manual explanation audit on a sample
 - [ ] Weeks 11 to 13: report, reproducibility check, final presentation. **M4**
+
+## Open questions for the supervisor
+
+1. Should privacy and regulatory exposure stay on the same four-level scale, or
+   does regulatory exposure need a binary "reporting duty engaged" flag
+   alongside the level?
+2. Is one rater plus a second opinion on a subset enough, or should the second
+   rater cover the whole reference set?
+3. The synthetic organization is currently a healthcare provider in Ontario,
+   which makes PIPEDA and PHIPA both relevant. Is PHIPA in scope or out?

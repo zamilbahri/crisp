@@ -1,4 +1,3 @@
-
 """Scoring must be a pure function of its inputs. These tests are the guard
 against the LLM leaking into the score."""
 
@@ -24,8 +23,7 @@ def make(fid, cvss=7.0, epss=0.1, kev=False, crit=3, privacy=None, regulatory=No
                 )
             )
     return Assessment(
-        finding=Finding(finding_id=fid, cve_id="CVE-2021-44228",
-                        asset_id="A-1", product="x"),
+        finding=Finding(finding_id=fid, cve_id="CVE-2021-44228", asset_id="A-1", product="x"),
         imported=ImportedSignals(
             cvss_base_score=cvss, epss_score=epss, in_kev=kev, asset_criticality=crit
         ),
@@ -53,8 +51,7 @@ def test_factors_change_the_ranking():
     """The project's core question in one test: adding the two factors should
     be able to reorder an EPSS plus KEV ranking."""
     items = [
-        make("F-low-epss", epss=0.30, privacy="severe",
-             regulatory="severe", crit=5),
+        make("F-low-epss", epss=0.30, privacy="severe", regulatory="severe", crit=5),
         make("F-high-epss", epss=0.60, privacy="none", regulatory="none", crit=1),
     ]
     score_all(items, CFG)
@@ -76,8 +73,7 @@ def test_kendall_tau_identity():
 
 
 def test_chaining_puts_kev_first():
-    items = [make("F-1", cvss=9.9, epss=0.01),
-             make("F-2", cvss=5.0, epss=0.01, kev=True)]
+    items = [make("F-1", cvss=9.9, epss=0.01), make("F-2", cvss=5.0, epss=0.01, kev=True)]
     assert chaining_baseline(items)[0].finding_id == "F-2"
 
 
@@ -89,8 +85,7 @@ def test_score_never_saturates_at_the_ceiling():
     tied at the top of the list. Rank movement is measured at the top, so that
     destroyed resolution precisely where the headline measure needs it.
     """
-    worst = make("F-max", epss=1.0, kev=True, crit=5,
-                 privacy="severe", regulatory="severe")
+    worst = make("F-max", epss=1.0, kev=True, crit=5, privacy="severe", regulatory="severe")
     score, _ = composite(worst, CFG)
     assert score <= 1.0
 
@@ -101,10 +96,8 @@ def test_score_never_saturates_at_the_ceiling():
 
 def test_distinct_high_findings_do_not_tie():
     """Two near-maximal findings that differ only in EPSS must stay ordered."""
-    a = make("F-a", epss=0.95, kev=True, crit=5,
-             privacy="severe", regulatory="severe")
-    b = make("F-b", epss=0.80, kev=True, crit=5,
-             privacy="severe", regulatory="severe")
+    a = make("F-a", epss=0.95, kev=True, crit=5, privacy="severe", regulatory="severe")
+    b = make("F-b", epss=0.80, kev=True, crit=5, privacy="severe", regulatory="severe")
     score_all([a, b], CFG)
     assert a.composite_score != b.composite_score
     assert rank_by_system([a, b]) == ["F-a", "F-b"]

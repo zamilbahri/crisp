@@ -4,7 +4,7 @@
 organization: Northfield Health Collective
 sector: healthcare
 jurisdiction: Ontario, Canada
-in_scope_frameworks: [pipeda, iso_27001, nist_csf]
+in_scope_frameworks: [pipeda, nist_csf]
 
 assets:
   - asset_id: APP-001

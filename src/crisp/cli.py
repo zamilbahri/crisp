@@ -12,6 +12,7 @@ import argparse
 import json
 import sys
 from pathlib import Path
+from collections import Counter
 from typing import Any
 
 import yaml
@@ -116,12 +117,10 @@ def one_run(org_path: Path, cfg: RunConfig, offline: bool, run_id: str) -> list[
     return score_all(results, cfg)
 
 
-def cmd_demo(args: argparse.Namespace) -> int:
-    cfg = RunConfig(repeats=args.runs)
-    org_path = Path(args.org)
-    runs = [one_run(org_path, cfg, offline=True, run_id=f"demo-{i}") for i in range(args.runs)]
+def print_report(runs: list[list[Assessment]], cfg: RunConfig, offline: bool) -> None:
+    """The console report. Shared by `demo` and `run` so a real run is never
+    less informative than the offline stub."""
     latest = runs[-1]
-
     baseline = rank_by_epss_kev(latest)
     system = rank_by_system(latest)
 
@@ -144,7 +143,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
     for d in chaining_baseline(latest)[:5]:
         print(f"  {d.finding_id}  {d.category:<9} {d.action:<28} {d.rationale}")
 
-    if args.runs > 1:
+    if len(runs) > 1:
         print("\n=== Consistency ===")
         print(consistency(runs).summary())
 
@@ -152,12 +151,33 @@ def cmd_demo(args: argparse.Namespace) -> int:
     rep = audit(latest)
     print(f"  unsupported citations: {rep.unsupported_rate:.0%}   mean confidence: {rep.mean_confidence:.2f}")
     if rep.missing_factors:
-        print(f"  missing factors: {rep.missing_factors}")
+        missing = Counter(f for _, f in rep.missing_factors)
+        for factor, n in sorted(missing.items()):
+            print(f"  ungrounded: {factor} missing on {n} of {rep.n} findings")
 
+    # Flags are the interesting half of a real run and are always empty offline.
+    flags = Counter(f.split(":", 2)[1] if ":" in f else f
+                    for a in latest for f in a.flags)
+    print("\n=== Flags ===")
+    if flags:
+        for name, n in sorted(flags.items(), key=lambda kv: -kv[1]):
+            print(f"  {name}: {n}")
+    else:
+        print("  none")
+
+    print(f"\nmodel={latest[0].model}  prompt={cfg.prompt_version}  runs={len(runs)}")
+    if offline:
+        print("Offline demo: imported signals and factor values are placeholders. Not results.")
+
+
+def cmd_demo(args: argparse.Namespace) -> int:
+    cfg = RunConfig(repeats=args.runs)
+    org_path = Path(args.org)
+    runs = [one_run(org_path, cfg, offline=True, run_id=f"demo-{i}") for i in range(args.runs)]
+    print_report(runs, cfg, offline=True)
     out = OUTPUTS / "demo_results.json"
-    out.write_text(json.dumps([json.loads(a.model_dump_json()) for a in latest], indent=1))
-    print(f"\nWrote {out}")
-    print("\nOffline demo: imported signals and factor values are placeholders. Not results.")
+    out.write_text(json.dumps([json.loads(a.model_dump_json()) for a in runs[-1]], indent=1))
+    print(f"Wrote {out}")
     return 0
 
 
@@ -188,17 +208,17 @@ def cmd_corpus_report(args: argparse.Namespace) -> int:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    cfg = RunConfig(repeats=args.runs)
-    runs = [one_run(Path(args.org), cfg, offline=False, run_id=f"run-{i}") for i in range(args.runs)]
+    cfg = RunConfig(repeats=args.runs, prompt_version=args.prompt)
+    runs = [one_run(Path(args.org), cfg, offline=False, run_id=f"{args.name}-{i}")
+            for i in range(args.runs)]
     payload: dict[str, Any] = {
         "config": cfg.to_dict(),
         "runs": [[json.loads(a.model_dump_json()) for a in r] for r in runs],
     }
     out = OUTPUTS / f"{args.name}.json"
     out.write_text(json.dumps(payload, indent=1))
+    print_report(runs, cfg, offline=False)
     print(f"Wrote {out}")
-    if args.runs > 1:
-        print(consistency(runs).summary())
     return 0
 
 
@@ -224,6 +244,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--org", default=default_org)
     p.add_argument("--runs", type=int, default=1)
     p.add_argument("--name", default="run")
+    p.add_argument("--prompt", default=RunConfig().prompt_version,
+                   help="prompt version, e.g. v1 or v2")
     p.set_defaults(func=cmd_run)
 
     args = parser.parse_args(argv)
