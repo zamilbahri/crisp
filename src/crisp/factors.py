@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 from typing import Protocol
 
 from pydantic import ValidationError
@@ -36,6 +37,15 @@ class Provider(Protocol):
 class OllamaProvider:
     """Local open-weight model. The deployable half of the model comparison."""
 
+    # Ollama defaults num_ctx to 2048 unless told otherwise. The regulatory
+    # prompt runs to roughly 2300 tokens, so the default silently truncates it,
+    # and Ollama truncates from the START, which is where the system prompt
+    # lives. The model would lose its rules and output format and keep only the
+    # tail of the evidence. Set this explicitly; llama3.1 supports far more.
+    # 4096 fits the largest prompt (~1950 tokens) plus generation with room to
+    # spare, without the memory cost of a larger window on a laptop.
+    NUM_CTX = int(os.getenv("CRISP_NUM_CTX", "4096"))
+
     def __init__(self, model: str = "llama3.1:8b"):
         self.name = f"local:{model}"
         self.model = model
@@ -43,6 +53,19 @@ class OllamaProvider:
 
     def complete(self, system: str, user: str, temperature: float) -> str:
         import requests  # noqa: PLC0415
+
+        # Rough token estimate. If a prompt ever exceeds the window, Ollama
+        # truncates from the start, which silently removes the system prompt:
+        # the model loses its rules and output format and nothing reports it.
+        # Fail loudly instead of producing confident garbage.
+        approx = (len(system) + len(user)) // 4
+        if approx > self.NUM_CTX * 0.9:
+            print(
+                f"[crisp] WARNING: prompt ~{approx} tokens against num_ctx="
+                f"{self.NUM_CTX}. Raise CRISP_NUM_CTX or lower retrieval_k; "
+                "otherwise the system prompt will be truncated away.",
+                file=sys.stderr,
+            )
 
         resp = requests.post(
             f"{self.host}/api/chat",
@@ -52,7 +75,11 @@ class OllamaProvider:
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},
                 ],
-                "options": {"temperature": temperature, "seed": 0},
+                "options": {
+                    "temperature": temperature,
+                    "seed": 0,
+                    "num_ctx": self.NUM_CTX,
+                },
                 "format": "json",
                 "stream": False,
             },
@@ -226,13 +253,32 @@ def build_query(finding: Finding, asset: Asset, cve_description: str, factor: Fa
     return " ".join(p for p in parts if p).strip()
 
 
+# Longest chunk body sent to the model. Prompt length is the dominant cost on
+# CPU inference, where prefill runs at tens of tokens per second, and a handful
+# of long statutory chunks drive most of it. The Evidence object keeps the full
+# text, so the citation audit is unaffected; only what the model reads is cut.
+EVIDENCE_CHAR_CAP = int(os.getenv("CRISP_EVIDENCE_CAP", "1200"))
+
+
+def _clip(text: str, cap: int = EVIDENCE_CHAR_CAP) -> str:
+    text = text.strip()
+    if len(text) <= cap:
+        return text
+    cut = text.rfind(" ", 0, cap)
+    return text[: cut if cut > cap * 0.6 else cap].rstrip() + " [...]"
+
+
 def format_evidence(hits: list[Hit]) -> tuple[str, list[Evidence]]:
     """Render retrieved chunks with their citation keys, and return the
-    Evidence objects so citations can be checked afterwards."""
+    Evidence objects so citations can be checked afterwards.
+
+    The rendered text is clipped; the returned Evidence is not. A citation is
+    checked by identifier, so clipping cannot create a false unsupported flag.
+    """
     lines, evidence = [], []
     for hit in hits:
         chunk = hit.chunk
-        lines.append(f"[{chunk.evidence_id}] {chunk.heading}\n{chunk.text.strip()}")
+        lines.append(f"[{chunk.evidence_id}] {chunk.heading}\n{_clip(chunk.text)}")
         evidence.append(chunk.to_evidence())
     return "\n\n".join(lines), evidence
 

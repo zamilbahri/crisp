@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import time
 from datetime import date, datetime
 from pathlib import Path
@@ -26,6 +27,13 @@ def _cache_path(name: str) -> Path:
 
 
 def _read_cache(name: str, max_age_hours: float | None = 24) -> Any | None:
+    """Read a cache entry, treating damage as a miss rather than an error.
+
+    The cache is a disposable optimization, so a half-written file must not be
+    able to break a run. Interrupting a fetch with Ctrl+C can leave exactly
+    that, and an unguarded json.loads would then raise on every later run with
+    a traceback that points at the cache instead of at the interruption.
+    """
     p = _cache_path(name)
     if not p.exists():
         return None
@@ -33,11 +41,29 @@ def _read_cache(name: str, max_age_hours: float | None = 24) -> Any | None:
         age = (time.time() - p.stat().st_mtime) / 3600
         if age > max_age_hours:
             return None
-    return json.loads(p.read_text())
+    try:
+        return json.loads(p.read_text())
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError) as exc:
+        print(f"[crisp] discarding damaged cache entry {p.name}: {exc}", file=sys.stderr)
+        p.unlink(missing_ok=True)
+        return None
 
 
 def _write_cache(name: str, payload: Any) -> None:
-    _cache_path(name).write_text(json.dumps(payload, indent=1, default=str))
+    """Write a cache entry atomically.
+
+    write_text truncates and then writes, so an interrupt between the two
+    leaves a corrupt file. Writing a sibling temp file and renaming means a
+    reader sees either the old entry or the new one, never a partial one.
+    os.replace is atomic on both POSIX and Windows.
+    """
+    final = _cache_path(name)
+    tmp = final.with_suffix(f".{os.getpid()}.tmp")
+    try:
+        tmp.write_text(json.dumps(payload, indent=1, default=str), encoding="utf-8")
+        os.replace(tmp, final)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def _get(url: str, params: dict | None = None, headers: dict | None = None) -> dict:
@@ -117,8 +143,9 @@ def load_epss(cve_ids: list[str], on: date | None = None, refresh: bool = False)
 def load_cve(cve_id: str, refresh: bool = False) -> dict:
     """Fetch one CVE record from NVD, with its CVSS vector and description.
 
-    Set NVD_API_KEY in .env to raise the rate limit from 5 to 50 requests per
-    30 seconds. Without it this is slow for batches.
+    Set NVD_API_KEY in .env at the repo root to raise the rate limit from 5 to
+    50 requests per 30 seconds, which cuts the inter-request sleep from 6.5s to
+    0.6s. config.py loads that file. Without a key this is slow for batches.
     """
     cve_id = cve_id.upper()
     tag = f"nvd_{cve_id}"
@@ -132,19 +159,44 @@ def load_cve(cve_id: str, refresh: bool = False) -> dict:
     payload = _get(NVD_API, params={"cveId": cve_id}, headers=headers)
     vulns = payload.get("vulnerabilities", [])
     record = vulns[0]["cve"] if vulns else {}
-    _write_cache(tag, record)
+    # Never cache an empty record. The NVD cache has no expiry, so a transient
+    # miss would otherwise persist forever, and parse_cvss({}) returns
+    # (None, None) silently: the finding would score with no severity at all
+    # and nothing would say why. Better to re-fetch next run and say so now.
+    if record:
+        _write_cache(tag, record)
+    else:
+        print(f"[crisp] NVD returned no record for {cve_id}; not cached",
+              file=sys.stderr)
     time.sleep(0.6 if headers else 6.5)  # NVD rate limits hard without a key
     return record
 
 
 def parse_cvss(record: dict) -> tuple[float | None, str | None]:
-    """Pull the preferred CVSS base score and vector out of an NVD record."""
+    """Pull the preferred CVSS base score and vector out of an NVD record.
+
+    NVD returns several scorings per CVE: its own analysis, tagged
+    type="Primary" with source nvd@nist.gov, plus Secondary entries from the
+    CNA or vendors, in no guaranteed order. Taking the first entry therefore
+    picks a vendor score at random. CVE-2020-1472 (Zerologon) came back as 5.5
+    that way, against NVD's 10.0, which is wrong enough to reorder a worklist.
+
+    Preference: NVD's own Primary, then any Primary, then whatever exists.
+    """
     metrics = record.get("metrics", {})
     for key in ("cvssMetricV31", "cvssMetricV40", "cvssMetricV30", "cvssMetricV2"):
-        entries = metrics.get(key) or []
-        if entries:
-            data = entries[0].get("cvssData", {})
-            return data.get("baseScore"), data.get("vectorString")
+        entries = [e for e in (metrics.get(key) or []) if isinstance(e, dict)]
+        if not entries:
+            continue
+        chosen = (
+            next((e for e in entries
+                  if e.get("type") == "Primary"
+                  and str(e.get("source", "")).lower() == "nvd@nist.gov"), None)
+            or next((e for e in entries if e.get("type") == "Primary"), None)
+            or entries[0]
+        )
+        data = chosen.get("cvssData", {})
+        return data.get("baseScore"), data.get("vectorString")
     return None, None
 
 

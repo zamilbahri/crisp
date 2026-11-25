@@ -83,6 +83,52 @@ def rank_movement(baseline: list[str], system: list[str], k: int = 20) -> RankMo
     )
 
 
+@dataclass
+class BaselineHealth:
+    """Whether the baseline ordering carries enough signal to compare against.
+
+    rank_by_epss_kev sorts on (in_kev, epss_score). If nearly every finding is
+    in KEV and their EPSS values are saturated, that sort key is almost
+    constant, so the baseline order is close to arbitrary and any rank movement
+    measured against it is noise rather than evidence. EPSS v4 saturates near
+    1.0 for heavily exploited CVEs, so this is the normal case for a sample
+    drawn only from well-known vulnerabilities.
+    """
+
+    n: int
+    n_kev: int
+    epss_spread_in_kev: float
+    degenerate: bool
+    reason: str = ""
+
+    def summary(self) -> str:
+        if not self.degenerate:
+            return (f"baseline discriminates: {self.n_kev}/{self.n} in KEV, "
+                    f"EPSS spread within KEV {self.epss_spread_in_kev:.4f}")
+        return f"BASELINE IS DEGENERATE: {self.reason}"
+
+
+def baseline_health(
+    assessments: list[Assessment], min_spread: float = 0.05
+) -> BaselineHealth:
+    n = len(assessments)
+    kev = [a for a in assessments if a.imported.in_kev]
+    vals = [a.imported.epss_score or 0.0 for a in kev]
+    spread = (max(vals) - min(vals)) if len(vals) > 1 else 0.0
+
+    degenerate, reason = False, ""
+    if n > 1 and len(kev) >= max(2, int(0.75 * n)) and spread < min_spread:
+        degenerate = True
+        reason = (
+            f"{len(kev)} of {n} findings are in KEV and their EPSS values span "
+            f"only {spread:.4f}. The baseline sorts on exactly these two values, "
+            f"so its ordering within that group is close to arbitrary. Rank "
+            f"movement against it is not interpretable. Widen the CVE sample to "
+            f"include low and mid EPSS findings."
+        )
+    return BaselineHealth(n, len(kev), spread, degenerate, reason)
+
+
 # --------------------------------------------------------------------------
 # 2. Consistency
 # --------------------------------------------------------------------------

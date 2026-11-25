@@ -1,0 +1,429 @@
+# Pilot organization for the main experiment.
+#
+# 18 assets, 52 findings. sample_org.yaml stays as the small test fixture;
+# this is the file the pilot and the reported results run against.
+#
+# CVEs are chosen to spread the exploitation signal. The first real run had
+# 7 of 8 findings in KEV with EPSS spanning 0.993 to 0.99999, which made the
+# EPSS + KEV baseline degenerate: it sorts on those two values, so its
+# ordering was close to arbitrary and rank movement against it meant nothing.
+#
+# Four quadrants are deliberately populated. The two that matter are a high
+# EPSS finding on a low-privacy asset, which the factors should push down,
+# and a low EPSS finding on a high-privacy asset, which they should push up.
+#
+# The strata in the comments are INTENDED, not measured. Confirm with:
+#   uv run crisp fetch --org data/org/pilot_org.yaml --freeze
+#   uv run python scripts/check_signals.py outputs/<name>.json
+
+organization: Northfield Health Collective
+sector: healthcare
+jurisdiction: Ontario, Canada
+in_scope_frameworks: [pipeda, nist_csf]
+
+assets:
+  - asset_id: APP-001
+    name: Patient portal
+    owner: Clinical Systems
+    business_function: Patient-facing appointment booking and results access
+    data_classes: [sensitive_personal, personal]
+    network_exposure: internet
+    record_count: 48000
+    depends_on: [DB-001, IDP-001]
+
+  - asset_id: IDP-001
+    name: Identity provider
+    owner: IT Security
+    business_function: Single sign-on for staff and patients
+    data_classes: [personal]
+    network_exposure: internet
+    record_count: 52000
+
+  - asset_id: WEB-002
+    name: Marketing website
+    owner: Communications
+    business_function: Public information and contact details
+    data_classes: [public]
+    network_exposure: internet
+
+  - asset_id: API-001
+    name: Partner API gateway
+    owner: Integration Services
+    business_function: Referral and claims exchange with partner clinics
+    data_classes: [personal, confidential]
+    network_exposure: internet
+    record_count: 120000
+    depends_on: [DB-001]
+
+  - asset_id: VPN-001
+    name: Remote access gateway
+    owner: IT Infrastructure
+    business_function: Staff remote access to internal networks
+    data_classes: [internal]
+    network_exposure: internet
+
+  - asset_id: MAIL-001
+    name: Email gateway
+    owner: IT Infrastructure
+    business_function: Inbound and outbound clinical correspondence
+    data_classes: [personal, confidential]
+    network_exposure: internet
+
+  - asset_id: HIE-001
+    name: Health information exchange
+    owner: Clinical Systems
+    business_function: Record sharing with regional health partners
+    data_classes: [sensitive_personal]
+    network_exposure: partner
+    record_count: 210000
+    depends_on: [DB-001]
+
+  - asset_id: LAB-API-001
+    name: Laboratory results API
+    owner: Clinical Systems
+    business_function: Delivers lab results to ordering physicians
+    data_classes: [sensitive_personal]
+    network_exposure: partner
+    record_count: 75000
+    depends_on: [DB-001]
+
+  - asset_id: FIN-001
+    name: Billing and claims
+    owner: Finance
+    business_function: Patient billing and insurer claims processing
+    data_classes: [personal, confidential]
+    network_exposure: partner
+    record_count: 90000
+
+  - asset_id: DB-001
+    name: Clinical records database
+    owner: Clinical Systems
+    business_function: Primary electronic health record store
+    data_classes: [sensitive_personal]
+    network_exposure: internal
+    record_count: 310000
+
+  - asset_id: DB-002
+    name: Analytics warehouse
+    owner: Data and Analytics
+    business_function: De-identification pipeline and reporting marts
+    data_classes: [sensitive_personal, personal]
+    network_exposure: internal
+    record_count: 410000
+    depends_on: [DB-001]
+
+  - asset_id: PACS-001
+    name: Imaging archive
+    owner: Diagnostic Imaging
+    business_function: Radiology image storage and retrieval
+    data_classes: [sensitive_personal]
+    network_exposure: internal
+    record_count: 185000
+
+  - asset_id: BKP-001
+    name: Backup server
+    owner: IT Infrastructure
+    business_function: Nightly backups of clinical and finance systems
+    data_classes: [sensitive_personal, confidential]
+    network_exposure: internal
+    depends_on: [DB-001, FIN-001]
+
+  - asset_id: FS-001
+    name: Departmental file server
+    owner: IT Infrastructure
+    business_function: Shared drives for clinical and administrative teams
+    data_classes: [personal, internal]
+    network_exposure: internal
+
+  - asset_id: AD-001
+    name: Domain controller
+    owner: IT Security
+    business_function: Directory services and authentication for all staff
+    data_classes: [internal, confidential]
+    network_exposure: internal
+
+  - asset_id: LAB-003
+    name: Research workstation
+    owner: Research
+    business_function: Offline analysis of de-identified study data
+    data_classes: [internal]
+    network_exposure: isolated
+
+  - asset_id: DEV-001
+    name: Development sandbox
+    owner: Engineering
+    business_function: Build and test environment, synthetic data only
+    data_classes: [internal]
+    network_exposure: isolated
+
+  - asset_id: IOT-001
+    name: Building management controller
+    owner: Facilities
+    business_function: HVAC and access control for the main site
+    data_classes: [internal]
+    network_exposure: isolated
+
+findings:
+  # --- intended EPSS stratum: high ---
+  - finding_id: F-0001
+    cve_id: CVE-2021-44228
+    asset_id: APP-001
+    product: Apache Log4j2
+    version: "2.14.1"
+  - finding_id: F-0002
+    cve_id: CVE-2021-26855
+    asset_id: MAIL-001
+    product: Microsoft Exchange Server
+    version: "2016 CU19"
+  - finding_id: F-0003
+    cve_id: CVE-2023-34362
+    asset_id: HIE-001
+    product: Progress MOVEit Transfer
+    version: "2022.0.3"
+  - finding_id: F-0004
+    cve_id: CVE-2020-1472
+    asset_id: AD-001
+    product: Microsoft Netlogon
+    version: "Server 2016"
+  - finding_id: F-0005
+    cve_id: CVE-2014-0160
+    asset_id: IDP-001
+    product: OpenSSL
+    version: "1.0.1f"
+  - finding_id: F-0006
+    cve_id: CVE-2019-0708
+    asset_id: FIN-001
+    product: Microsoft Remote Desktop Services
+    version: "Server 2008 R2"
+  - finding_id: F-0007
+    cve_id: CVE-2021-34527
+    asset_id: AD-001
+    product: Microsoft Print Spooler
+    version: "Server 2016"
+  - finding_id: F-0008
+    cve_id: CVE-2018-13379
+    asset_id: VPN-001
+    product: Fortinet FortiOS
+    version: "6.0.4"
+  - finding_id: F-0009
+    cve_id: CVE-2019-11510
+    asset_id: VPN-001
+    product: Pulse Connect Secure
+    version: "9.0R3"
+  - finding_id: F-0010
+    cve_id: CVE-2022-22965
+    asset_id: API-001
+    product: Spring Framework
+    version: "5.3.17"
+  - finding_id: F-0011
+    cve_id: CVE-2017-5638
+    asset_id: LAB-003
+    product: Apache Struts
+    version: "2.3.31"
+  - finding_id: F-0012
+    cve_id: CVE-2023-44487
+    asset_id: WEB-002
+    product: nginx
+    version: "1.24.0"
+  - finding_id: F-0013
+    cve_id: CVE-2023-4863
+    asset_id: WEB-002
+    product: libwebp
+    version: "1.2.4"
+  - finding_id: F-0014
+    cve_id: CVE-2022-26134
+    asset_id: DEV-001
+    product: Atlassian Confluence Server
+    version: "7.18.0"
+  - finding_id: F-0015
+    cve_id: CVE-2021-41773
+    asset_id: DEV-001
+    product: Apache HTTP Server
+    version: "2.4.49"
+  - finding_id: F-0016
+    cve_id: CVE-2021-21972
+    asset_id: DEV-001
+    product: VMware vCenter Server
+    version: "6.7"
+  # --- intended EPSS stratum: low ---
+  - finding_id: F-0017
+    cve_id: CVE-2022-40674
+    asset_id: DB-001
+    product: expat
+    version: "2.4.8"
+  - finding_id: F-0018
+    cve_id: CVE-2022-37434
+    asset_id: DB-002
+    product: zlib
+    version: "1.2.11"
+  - finding_id: F-0019
+    cve_id: CVE-2023-0286
+    asset_id: HIE-001
+    product: OpenSSL
+    version: "3.0.7"
+  - finding_id: F-0020
+    cve_id: CVE-2021-3177
+    asset_id: PACS-001
+    product: Python
+    version: "3.9.1"
+  - finding_id: F-0021
+    cve_id: CVE-2022-4450
+    asset_id: BKP-001
+    product: OpenSSL
+    version: "3.0.7"
+  - finding_id: F-0022
+    cve_id: CVE-2021-33560
+    asset_id: DB-001
+    product: libgcrypt
+    version: "1.8.7"
+  - finding_id: F-0023
+    cve_id: CVE-2023-29491
+    asset_id: FS-001
+    product: ncurses
+    version: "6.3"
+  - finding_id: F-0024
+    cve_id: CVE-2021-22946
+    asset_id: LAB-API-001
+    product: curl
+    version: "7.78.0"
+  - finding_id: F-0025
+    cve_id: CVE-2021-20231
+    asset_id: FIN-001
+    product: GnuTLS
+    version: "3.6.15"
+  - finding_id: F-0026
+    cve_id: CVE-2023-0215
+    asset_id: BKP-001
+    product: OpenSSL
+    version: "3.0.7"
+  - finding_id: F-0027
+    cve_id: CVE-2022-2097
+    asset_id: LAB-API-001
+    product: OpenSSL
+    version: "3.0.4"
+  - finding_id: F-0028
+    cve_id: CVE-2021-4160
+    asset_id: PACS-001
+    product: OpenSSL
+    version: "1.1.1l"
+  - finding_id: F-0029
+    cve_id: CVE-2022-35737
+    asset_id: DB-002
+    product: SQLite
+    version: "3.38.0"
+  - finding_id: F-0030
+    cve_id: CVE-2023-24329
+    asset_id: APP-001
+    product: Python urllib
+    version: "3.10.6"
+  - finding_id: F-0031
+    cve_id: CVE-2022-42898
+    asset_id: AD-001
+    product: MIT Kerberos 5
+    version: "1.19.2"
+  - finding_id: F-0032
+    cve_id: CVE-2022-32221
+    asset_id: FIN-001
+    product: curl
+    version: "7.85.0"
+  - finding_id: F-0033
+    cve_id: CVE-2023-27535
+    asset_id: HIE-001
+    product: curl
+    version: "7.87.0"
+  - finding_id: F-0034
+    cve_id: CVE-2020-8231
+    asset_id: MAIL-001
+    product: curl
+    version: "7.68.0"
+  - finding_id: F-0035
+    cve_id: CVE-2023-5363
+    asset_id: MAIL-001
+    product: OpenSSL
+    version: "3.0.11"
+  - finding_id: F-0036
+    cve_id: CVE-2021-39537
+    asset_id: FS-001
+    product: ncurses
+    version: "6.2"
+  - finding_id: F-0037
+    cve_id: CVE-2022-3996
+    asset_id: API-001
+    product: OpenSSL
+    version: "3.0.7"
+  - finding_id: F-0038
+    cve_id: CVE-2023-38545
+    asset_id: VPN-001
+    product: curl
+    version: "8.3.0"
+  - finding_id: F-0039
+    cve_id: CVE-2022-29458
+    asset_id: LAB-003
+    product: ncurses
+    version: "6.3"
+  - finding_id: F-0040
+    cve_id: CVE-2021-43618
+    asset_id: DEV-001
+    product: GNU Multiple Precision Arithmetic Library
+    version: "6.2.1"
+  - finding_id: F-0041
+    cve_id: CVE-2022-1304
+    asset_id: IOT-001
+    product: e2fsprogs
+    version: "1.46.5"
+  - finding_id: F-0042
+    cve_id: CVE-2021-36084
+    asset_id: LAB-003
+    product: libsepol
+    version: "3.1"
+  - finding_id: F-0043
+    cve_id: CVE-2022-3715
+    asset_id: DEV-001
+    product: GNU Bash
+    version: "5.1"
+  - finding_id: F-0044
+    cve_id: CVE-2022-27943
+    asset_id: DEV-001
+    product: GNU Binutils
+    version: "2.38"
+  - finding_id: F-0045
+    cve_id: CVE-2021-28861
+    asset_id: DEV-001
+    product: Python
+    version: "3.9.7"
+  - finding_id: F-0046
+    cve_id: CVE-2022-48174
+    asset_id: IOT-001
+    product: BusyBox
+    version: "1.35.0"
+  - finding_id: F-0047
+    cve_id: CVE-2021-41617
+    asset_id: VPN-001
+    product: OpenSSH
+    version: "8.7"
+  # --- intended EPSS stratum: mid ---
+  - finding_id: F-0048
+    cve_id: CVE-2021-45046
+    asset_id: APP-001
+    product: Apache Log4j2
+    version: "2.15.0"
+  - finding_id: F-0049
+    cve_id: CVE-2020-11022
+    asset_id: APP-001
+    product: jQuery
+    version: "3.4.1"
+  - finding_id: F-0050
+    cve_id: CVE-2021-23337
+    asset_id: WEB-002
+    product: lodash
+    version: "4.17.20"
+  - finding_id: F-0051
+    cve_id: CVE-2022-42889
+    asset_id: API-001
+    product: Apache Commons Text
+    version: "1.9"
+  - finding_id: F-0052
+    cve_id: CVE-2021-3129
+    asset_id: DEV-001
+    product: Laravel Ignition
+    version: "2.5.1"

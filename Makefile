@@ -6,14 +6,16 @@
 .PHONY: help install sync lock test demo run fetch freeze corpus lint fmt clean
 
 UV ?= uv
-EXTRAS := --extra dev --extra analysis
+# dev (pytest, ruff) is a PEP 735 dependency-group, which uv syncs by default,
+# so it needs no flag here. Only real optional features are listed.
+EXTRAS := --extra analysis
 
 help:           ## list targets
 	@grep -E '^[a-z-]+:.*?##' $(MAKEFILE_LIST) | sed 's/:.*##/\t/' | expand -t 16
 
 install: sync   ## alias for sync
 
-sync:           ## create .venv and install the project with dev and analysis extras
+sync:           ## create .venv and install the project, dev tools and analysis extras
 	$(UV) sync $(EXTRAS)
 
 lock:           ## refresh uv.lock after changing dependencies in pyproject.toml

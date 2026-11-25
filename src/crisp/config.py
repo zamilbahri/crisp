@@ -7,7 +7,14 @@ import os
 from dataclasses import dataclass, asdict
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 ROOT = Path(__file__).resolve().parents[2]
+
+# Secrets live in .env at the repo root, which .gitignore excludes. Loaded here
+# because config is imported before anything that reads an environment variable.
+# override=False so a variable already set in the shell wins over the file.
+load_dotenv(ROOT / ".env", override=False)
 DATA = ROOT / "data"
 CACHE = DATA / "cache"
 CORPUS = DATA / "corpus"

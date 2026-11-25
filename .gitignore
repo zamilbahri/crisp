@@ -1,11 +1,28 @@
+# Secrets. NVD_API_KEY and anything else credential-shaped lives here.
+.env
+.env.*
+!.env.example
+
+# Python
 __pycache__/
 *.py[cod]
 .venv/
-.env
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Fetched feed data and experiment output. Reproducible from `crisp fetch`,
+# and large. Frozen snapshots under data/cache/snapshot-* are the exception:
+# a published result should be tied to the feed state that produced it, so
+# force-add the specific snapshot a paper cites.
 data/cache/*
 !data/cache/.gitkeep
-data/index/
-outputs/
-.pytest_cache/
-.ipynb_checkpoints/
-CLAUDE.md
+data/index/*
+!data/index/.gitkeep
+outputs/*
+!outputs/.gitkeep
+
+# Source corpus JSON exports. The converted markdown under data/corpus/ is
+# what belongs in the repo; the multi-megabyte CPRT export does not.
+*.json
+!data/corpus/**/*.json

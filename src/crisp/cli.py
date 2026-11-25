@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 from collections import Counter
 from typing import Any
@@ -19,11 +20,26 @@ import yaml
 
 from .config import ORG, OUTPUTS, RunConfig
 from .corpus import coverage_report, load_corpus
-from .evaluation import audit, consistency, rank_movement
+from .evaluation import audit, baseline_health, consistency, rank_movement
 from .factors import extract_factor, get_provider
 from .models import Asset, Assessment, Finding, ImportedSignals
 from .retrieval import KeywordIndex
 from .scoring import chaining_baseline, rank_by_epss_kev, rank_by_system, score_all
+
+
+def nvd_key_status() -> str:
+    """Whether the NVD key was picked up, and what it costs if not.
+
+    Worth printing rather than leaving to inference: without a key the fetch
+    path sleeps 6.5s per uncached CVE, and a .env that failed to load looks
+    exactly like a slow network.
+    """
+    import os  # noqa: PLC0415
+
+    key = os.getenv("NVD_API_KEY", "").strip()
+    if key:
+        return f"NVD_API_KEY loaded (...{key[-4:]}), 0.6s between requests"
+    return "NVD_API_KEY not set, 6.5s between requests. See .env.example"
 
 
 def load_org(path: Path) -> tuple[dict[str, Asset], list[Finding]]:
@@ -91,9 +107,23 @@ def one_run(org_path: Path, cfg: RunConfig, offline: bool, run_id: str) -> list[
     index = KeywordIndex(chunks)
     provider = get_provider("stub" if offline else cfg.model)
 
+    # A real run is slow and silent: NVD sleeps 6.5s per uncached CVE without an
+    # API key, and each finding costs two model calls. Progress goes to stderr so
+    # it never contaminates stdout, and is skipped offline where the run is
+    # instant and the demo transcript should stay clean.
+    show = not offline
+    n = len(findings)
+    if show:
+        print(f"[crisp] {run_id}: {n} findings, model={provider.name}, "
+              f"prompt={cfg.prompt_version}", file=sys.stderr, flush=True)
+
     results: list[Assessment] = []
-    for finding in findings:
+    for i, finding in enumerate(findings, 1):
+        started = time.monotonic()
         asset = assets[finding.asset_id]
+        if show:
+            print(f"[crisp]   {i}/{n} {finding.finding_id} {finding.cve_id} "
+                  f"{finding.asset_id} ...", end="", file=sys.stderr, flush=True)
         desc = describe(finding, offline)
         assessment = Assessment(
             finding=finding,
@@ -113,6 +143,14 @@ def one_run(org_path: Path, cfg: RunConfig, offline: bool, run_id: str) -> list[
             )
             assessment.flags.extend(flags)
         results.append(assessment)
+        if show:
+            got = {f.factor: f.value.value for f in assessment.factors}
+            summary = " ".join(
+                f"{k.split('_')[0]}={got.get(k, 'UNGROUNDED')}"
+                for k in ("privacy_exposure", "regulatory_exposure")
+            )
+            print(f" {summary}  {time.monotonic() - started:.1f}s",
+                  file=sys.stderr, flush=True)
 
     return score_all(results, cfg)
 
@@ -137,7 +175,13 @@ def print_report(runs: list[list[Assessment]], cfg: RunConfig, offline: bool) ->
         )
 
     print("\n=== Rank movement vs EPSS + KEV baseline ===")
+    health = baseline_health(latest)
     print(rank_movement(baseline, system, k=min(5, len(system))).summary())
+    if health.degenerate:
+        print(f"  WARNING: {health.reason}")
+        print("  Do not report the figures above as evidence of improvement.")
+    else:
+        print(f"  ({health.summary()})")
 
     print("\n=== Chaining decision tree baseline (arXiv:2506.01220) ===")
     for d in chaining_baseline(latest)[:5]:
@@ -184,6 +228,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
 def cmd_fetch(args: argparse.Namespace) -> int:
     from .sources import freeze_snapshot, load_epss, load_kev
 
+    print(f"[crisp] {nvd_key_status()}", file=sys.stderr)
     assets, findings = load_org(Path(args.org))
     kev = load_kev(refresh=True)
     print(f"KEV entries: {len(kev)}")
@@ -209,8 +254,14 @@ def cmd_corpus_report(args: argparse.Namespace) -> int:
 
 def cmd_run(args: argparse.Namespace) -> int:
     cfg = RunConfig(repeats=args.runs, prompt_version=args.prompt)
-    runs = [one_run(Path(args.org), cfg, offline=False, run_id=f"{args.name}-{i}")
-            for i in range(args.runs)]
+    began = time.monotonic()
+    print(f"[crisp] {nvd_key_status()}", file=sys.stderr)
+    runs = []
+    for i in range(args.runs):
+        if args.runs > 1:
+            print(f"[crisp] === run {i + 1} of {args.runs} ===", file=sys.stderr, flush=True)
+        runs.append(one_run(Path(args.org), cfg, offline=False, run_id=f"{args.name}-{i}"))
+    print(f"[crisp] done in {time.monotonic() - began:.0f}s", file=sys.stderr, flush=True)
     payload: dict[str, Any] = {
         "config": cfg.to_dict(),
         "runs": [[json.loads(a.model_dump_json()) for a in r] for r in runs],

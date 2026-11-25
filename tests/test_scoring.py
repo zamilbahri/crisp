@@ -101,3 +101,33 @@ def test_distinct_high_findings_do_not_tie():
     score_all([a, b], CFG)
     assert a.composite_score != b.composite_score
     assert rank_by_system([a, b]) == ["F-a", "F-b"]
+
+
+def _mk(fid, cve, kev, epss):
+    from crisp.models import Assessment, Finding, ImportedSignals
+    return Assessment(
+        finding=Finding(finding_id=fid, cve_id=cve, asset_id="A-1", product="p"),
+        imported=ImportedSignals(in_kev=kev, epss_score=epss, asset_criticality=3),
+        model="test", prompt_version="v2", run_id="t",
+    )
+
+
+def test_baseline_flagged_degenerate_when_all_kev_and_epss_saturated():
+    """The exact shape of the first real run: 7 of 8 in KEV with EPSS between
+    0.993 and 0.99999. The baseline sorts on those values, so its order is
+    arbitrary and rank movement against it means nothing."""
+    from crisp.evaluation import baseline_health
+
+    rows = [_mk(f"F-{i}", f"CVE-2021-{i:05d}", True, 0.999) for i in range(7)]
+    rows.append(_mk("F-7", "CVE-2022-40674", False, 0.024))
+    h = baseline_health(rows)
+    assert h.degenerate
+    assert "arbitrary" in h.reason
+
+
+def test_baseline_not_flagged_when_epss_is_spread():
+    from crisp.evaluation import baseline_health
+
+    rows = [_mk(f"F-{i}", f"CVE-2021-{i:05d}", True, e)
+            for i, e in enumerate([0.02, 0.21, 0.44, 0.67, 0.88, 0.97])]
+    assert not baseline_health(rows).degenerate
