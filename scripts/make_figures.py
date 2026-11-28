@@ -1,7 +1,7 @@
 """Presentation figures from saved run JSON. No model calls, no network.
 
     uv sync --extra analysis
-    uv run python scripts/make_figures.py
+    uv run python scripts/make_figures.py      # defaults to pilot-v3
 
 Writes figures/*.png and figures/FIGURES.md. Every number in FIGURES.md is
 computed here from the same data the figure plots, so slide text can never
@@ -32,8 +32,9 @@ from matplotlib.patches import Patch  # noqa: E402
 from crisp.cli import load_saved  # noqa: E402
 from crisp.config import PROMPTS, RunConfig, with_weights  # noqa: E402
 from crisp.corpus import load_corpus  # noqa: E402
-from crisp.evaluation import audit, consistency, rank_movement  # noqa: E402
-from crisp.models import FACT_SOURCES, Assessment  # noqa: E402
+from crisp.evaluation import (audit, consistency, privacy_without_personal_data,  # noqa: E402
+                             rank_movement)
+from crisp.models import FACT_SOURCES, Assessment, holds_personal_data  # noqa: E402
 from crisp.retrieval import SOURCE_FRAMEWORK  # noqa: E402
 from crisp.scoring import _norm, hits_override, rank_by_epss_kev, rank_by_system, score_all  # noqa: E402
 
@@ -204,8 +205,10 @@ def fig_score_composition(latest, cfg, out, top=15):
 
     comp = [(label(a), a.imported.in_kev, contributions(a, cfg)) for a in rows]
     kev_block = [c["epss"] + c["kev"] for _, k, c in comp if k]
+    factor_block = [c["privacy"] + c["regulatory"] for _, _, c in comp]
     return {"rows": comp, "kev_block_min": min(kev_block, default=0),
-            "kev_block_max": max(kev_block, default=0), "n_kev": len(kev_block)}
+            "kev_block_max": max(kev_block, default=0), "n_kev": len(kev_block),
+            "factor_block_max": max(factor_block, default=0)}
 
 
 # --------------------------------------------------------------------------
@@ -299,12 +302,17 @@ def prompt_examples(version: str) -> set[str]:
 
 
 def classify_bad(c: str, examples: set[str], real: set[str], assets: set[str]) -> str:
+    """Order matters: a copied example is checked first because it may also
+    resolve. The asset test looks at the identifier's prefix, not at whether
+    the word "asset" appears anywhere: a fabricated CSF ID such as
+    pr.ac-01-asset-management must not be counted as an asset citation."""
     if c in examples:
         return CITE_CATS[2]
     if c in real:
         return CITE_CATS[3]
     head = c.split(":")[0].strip()
-    if "asset" in c.lower() or head in assets:
+    low = c.strip().lower()
+    if head in assets or low.startswith("asset") or "affected asset" in low:
         return CITE_CATS[0]
     if re.fullmatch(r"(nvd:)?CVE-\d{4}-\d+", c.strip(), re.I):
         return CITE_CATS[1]
@@ -335,29 +343,29 @@ def citation_breakdown(latest, version):
             "n_factors": rep.n_factors}
 
 
-def fig_citations(before, after, out):
+def fig_citations(name, stats, out):
     fig, ax = plt.subplots(figsize=(10, 5.6))
-    y = range(len(CITE_CATS))
-    h = 0.36
-    for off, (name, data, color) in zip((-h / 2, h / 2), (before, after)):
-        vals = [data["stats"]["bad"].get(c, 0) for c in CITE_CATS]
-        ax.barh([i + off for i in y], vals, height=h * 0.92, color=color, label=name,
-                edgecolor="white", linewidth=1.5)
-        for i, v in zip(y, vals):
-            ax.text(v + 0.08, i + off, str(v), va="center", fontsize=11, color=C["text2"])
-    ax.set_yticks(list(y))
+    y = list(range(len(CITE_CATS)))
+    vals = [stats["bad"].get(c, 0) for c in CITE_CATS]
+    colors = [C["baseline"] if c == CITE_CATS[2] else C["system"] for c in CITE_CATS]
+    ax.barh(y, vals, height=0.6, color=colors, edgecolor="white", linewidth=1.5)
+    for i, v in zip(y, vals):
+        ax.text(v + 0.06, i, str(v), va="center", fontsize=12, color=C["text2"])
+    ax.set_yticks(y)
     ax.set_yticklabels(CITE_CATS)
     ax.invert_yaxis()
-    ax.set_xlabel("Unsupported citations (cited ID not in that query's evidence)")
-    vmax = max(max(d[1]["stats"]["bad"].values(), default=0) for d in (before, after))
-    ax.set_xlim(0, vmax + 1.5)
+    ax.set_xlabel(f"Unsupported citations in {name} (cited ID not in that query's evidence)")
+    ax.set_xlim(0, max(vals + [1]) + 1)
     ax.xaxis.grid(True)
     ax.set_axisbelow(True)
     ax.xaxis.get_major_locator().set_params(integer=True)
-    ax.legend(handles=[Patch(facecolor=d[2], label=f"{d[0]}: {d[1]['stats']['n_bad']} of "
-                                                   f"{d[1]['stats']['total']} unsupported")
-                       for d in (before, after)], loc="lower left", bbox_to_anchor=(0.0, 1.0),
-              ncol=1)
+    echo = stats["bad"].get(CITE_CATS[2], 0)
+    genuine = stats["n_bad"] - echo
+    ax.legend(handles=[
+        Patch(facecolor=C["baseline"], label=f"Traced to the prompt's own example IDs: {echo}"),
+        Patch(facecolor=C["system"], label=f"Model errors: {genuine} of {stats['total']} citations "
+                                           f"({genuine / stats['total']:.1%})")],
+        loc="lower left", bbox_to_anchor=(0.0, 1.0))
     save(fig, out)
 
 
@@ -441,9 +449,9 @@ def fig_sweep(sweep, out):
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--run", default="outputs/pilot-v4.json")
-    ap.add_argument("--sweep", default="outputs/pilot-v4-sweep.json")
-    ap.add_argument("--before", default="outputs/pilot-v2.json")
+    ap.add_argument("--run", default="outputs/pilot-v3.json")
+    ap.add_argument("--sweep", default="outputs/pilot-v3-sweep.json")
+    ap.add_argument("--org", default="data/org/pilot_org.yaml")
     ap.add_argument("--first-sample", default="outputs/live-demo.json")
     ap.add_argument("--model-a", default="outputs/smoke-v2.json")
     ap.add_argument("--model-b", default="outputs/smoke-3b.json")
@@ -452,13 +460,15 @@ def main(argv=None) -> int:
 
     import json
 
+    from crisp.cli import load_org
+
     out = ROOT / args.out
     out.mkdir(exist_ok=True)
     runs, cfg = load_saved(ROOT / args.run)
     latest = runs[-1]
     if latest[0].model.startswith("stub"):
         raise SystemExit("refusing to plot a stub run (invariant 8)")
-    before_runs, before_cfg = load_saved(ROOT / args.before)
+    assets, _ = load_org(ROOT / args.org)
     first, _ = load_saved(ROOT / args.first_sample)
     ma, _ = load_saved(ROOT / args.model_a)
     mb, _ = load_saved(ROOT / args.model_b)
@@ -470,13 +480,8 @@ def main(argv=None) -> int:
     r2 = fig_score_composition(latest, cfg, out / "score_composition.png")
     r3 = fig_epss(first[-1], latest, out / "epss_saturation.png")
     r4 = fig_consistency(runs, out / "consistency.png")
-    cb = citation_breakdown(before_runs[-1], before_cfg.prompt_version)
     ca = citation_breakdown(latest, cfg.prompt_version)
-    fig_citations((f"{Path(args.before).stem} (prompt {before_cfg.prompt_version})",
-                   {"stats": cb}, C["baseline"]),
-                  (f"{Path(args.run).stem} (prompt {cfg.prompt_version})",
-                   {"stats": ca}, C["system"]),
-                  out / "citation_audit.png")
+    fig_citations(Path(args.run).stem, ca, out / "citation_audit.png")
     sa, sb = model_stats(ma[-1]), model_stats(mb[-1])
     fig_models(ma[-1][0].model.rsplit(":", 1)[-1], sa, mb[-1][0].model.rsplit(":", 1)[-1], sb,
                out / "model_comparison.png")
@@ -485,37 +490,60 @@ def main(argv=None) -> int:
     parity = with_weights(cfg, "parity")
     par_rows = score_all([a.model_copy(deep=True) for a in latest], parity)
     par_rm = rank_movement(rank_by_epss_kev(latest), rank_by_system(par_rows), k=5)
-    write_md(out / "FIGURES.md", args, cfg, r1, r2, r3, r4, cb, ca, before_cfg, sa, sb,
-             ma[-1][0].model, mb[-1][0].model, sweep, par_rm,
-             sum(1 for a in latest if hits_override(a)))
+    hits, n_np = privacy_without_personal_data(latest, assets)
+    override = sorted(a.finding.finding_id for a in latest if hits_override(a))
+    write_md(out / "FIGURES.md", args, cfg, r1, r2, r3, r4, ca, sa, sb,
+             ma[-1][0].model, mb[-1][0].model, sweep, par_rm, override, hits, n_np, assets,
+             {a.finding.finding_id: a for a in latest})
     return 0
 
 
-def write_md(path, args, cfg, r1, r2, r3, r4, cb, ca, before_cfg, sa, sb, ma, mb, sweep,
-             par_rm, n_override):
+def write_md(path, args, cfg, r1, r2, r3, r4, ca, sa, sb, ma, mb, sweep, par_rm,
+             override, hits, n_np, assets, by):
     rows = {r["impact_share"]: r for r in sweep["rows"]}
     d, p = rows[0.35], rows[0.5]
     flat = [s for s, r in rows.items() if r["non_kev_above_lowest_kev"] == d["non_kev_above_lowest_kev"]]
     pct = lambda n, t: f"{n}/{t} ({n / t:.1%})" if t else "0"  # noqa: E731
-    movers = "\n".join(f"  - {n}: baseline #{b} to system #{s} ({'+' if m > 0 else ''}{m})"
-                       for n, b, s, m in r1["movers"])
+    personal = lambda fid: holds_personal_data(assets[by[fid].finding.asset_id])  # noqa: E731
+    movers = "\n".join(
+        f"  - {n}: baseline #{b} to system #{s} ({'+' if m > 0 else ''}{m})"
+        f"{'' if personal(n.split()[0]) else ', asset holds no personal data'}"
+        for n, b, s, m in r1["movers"])
+    up = [n.split()[0] for n, _, _, m in r1["movers"] if m > 0]
+    down = [n.split()[0] for n, _, _, m in r1["movers"] if m < 0]
+    up_personal = sum(personal(f) for f in up)
+    down_np = sum(not personal(f) for f in down)
     comp = "\n".join(
         f"  - {n}{' (KEV)' if k else ''}: EPSS {c['epss']:.3f}, KEV {c['kev']:.3f}, "
         f"privacy {c['privacy']:.3f}, regulatory {c['regulatory']:.3f}"
         + (f", override floor +{c['override']:.3f}" if c["override"] > 1e-9 else "")
         for n, k, c in r2["rows"])
     first, pilot = r3["First sample"], r3["Pilot sample"]
-
-    def bad(stats):
-        return "\n".join(f"  - {c}: {stats['bad'].get(c, 0)}" for c in CITE_CATS)
+    hit_ids = {f for f, _, _ in hits}
+    override_flagged = [f for f in override if f in hit_ids]
+    echo = ca["bad"].get(CITE_CATS[2], 0)
+    genuine = ca["n_bad"] - echo
+    bad = "\n".join(f"  - {c}: {ca['bad'].get(c, 0)}" for c in CITE_CATS)
+    hits_txt = ", ".join(f"{f} {a} {v}" for f, a, v in hits) or "none"
 
     text = f"""# Figures
 
-Generated by `scripts/make_figures.py` from `{args.run}` (model
-{cfg.model}, prompt {cfg.prompt_version}, criticality `{cfg.criticality}`,
-weights `{cfg.weight_preset}`, {r4['runs']} runs) unless stated. All numbers
-below are computed by the script from the same data as the figure. Ranks are
-from the last run, as in `crisp report`.
+Generated by `scripts/make_figures.py` from committed data: `{args.run}`
+(model {cfg.model}, prompt {cfg.prompt_version}, criticality
+`{cfg.criticality}`, weights `{cfg.weight_preset}`, {r4['runs']} runs), its sweep
+`{args.sweep}`, and the feed snapshot `data/cache/snapshot_20261127/`. All
+numbers below are computed by the script from the same data as the figure
+unless marked as quoted. Ranks are from the last run, as in `crisp report`.
+
+## A caveat that applies to figures 1 and 2
+
+{len(hits)} of {n_np} privacy ratings on assets that hold no personal data are
+above `none`: {hits_txt}. Their rationales describe internal or confidential
+data as personal information. They cite real retrieved law, so the citation
+audit passes them; only the asset-record check catches them. {len(override_flagged)} of
+the {len(override)} findings that hit the KEV privacy override do so on one of
+these ratings ({', '.join(override_flagged) or 'none'}), so part of the top of
+the system ranking rests on ratings that contradict the asset record.
 
 ## rank_movement.png
 
@@ -527,9 +555,10 @@ under the system (right). The {len(r1['movers'])} largest movers are highlighted
 - Largest movers:
 {movers}
 
-Supports: adding privacy and regulatory exposure reorders the list
-substantially (tau {r1['tau']:.2f}), mostly by moving findings on assets with
-sensitive data up and findings on assets with no personal data down.
+Supports: adding the two factors reorders the list substantially (tau
+{r1['tau']:.2f}). Of the {len(up)} largest risers, {up_personal} sit on assets
+holding personal data; of the {len(down)} largest fallers, {down_np} sit on
+assets holding none.
 
 ## score_composition.png
 
@@ -541,8 +570,13 @@ raised to 0.75), which is not a weighted contribution.
   {r2['kev_block_min']:.3f} to {r2['kev_block_max']:.3f}.
 {comp}
 
-Supports: under 65/35 the exploitation block is near-constant across KEV
-findings, so KEV status, not the two factors, decides who is at the top.
+- The largest privacy + regulatory contribution among them is
+  {r2['factor_block_max']:.3f}.
+
+Supports: under 65/35 the smallest exploitation block on a KEV finding
+({r2['kev_block_min']:.2f}) is larger than the most the two factors contribute
+({r2['factor_block_max']:.2f}), so KEV status, not the factors, decides who
+is at the top.
 
 ## epss_saturation.png
 
@@ -563,34 +597,42 @@ baseline discriminates.
 
 Factor value per finding (columns, system rank order) and run (rows).
 
-- {r4['identical']} of {r4['n']} findings identical across all {r4['runs']} runs;
-  {r4['identical_excl_run1']} of {r4['n']} across runs 2 to {r4['runs']}.
-  Unstable: {', '.join(r4['unstable']) or 'none'}.
-- Mean score sd {r4['sd']:.4f}; tier flips {r4['flips']:.0%}.
+- This run: {r4['identical']} of {r4['n']} findings identical across all
+  {r4['runs']} runs; {r4['identical_excl_run1']} of {r4['n']} across runs 2 to
+  {r4['runs']}. Unstable: {', '.join(r4['unstable']) or 'none'}, each differing in
+  run 1 only. Mean score sd {r4['sd']:.4f}; tier flips {r4['flips']:.0%}.
+- Quoted from CLAUDE.md (those run files are not committed): pilot-v2 51/52
+  including run 1, 52/52 across runs 2 to 5; pilot-v4 51/52 and 52/52.
+- Inputs to run 1 were identical to runs 2 to 5 in all three pilots. A
+  discarded warm-up call before run 1 (pilot-v4) did not remove the effect.
+  The cause is unexplained.
 
-Supports: at temperature 0 the ratings are reproducible; the only
-disagreement seen in earlier pilots was confined to the first run.
+Supports: report two numbers. Across runs 2 to 5 the ratings were identical
+for every finding in all three pilots; including run 1, {r4['identical']} to 51
+of 52, for a reason not yet identified.
 
 ## citation_audit.png
 
-Unsupported citations by cause, `{args.before}` (prompt
-{before_cfg.prompt_version}) against `{args.run}` (prompt {cfg.prompt_version}).
-A citation is unsupported when its ID is not in the evidence given for that
-query. Classified automatically: copied prompt example, then real chunk not
-retrieved, then asset-shaped, then CVE-shaped, else fabricated or malformed.
+Unsupported citations in `{args.run}` by cause. A citation is unsupported when
+its ID is not in the evidence given for that query. Classified automatically,
+in this order: an ID that appears in the prompt as an example, then a real
+chunk not retrieved, then an asset-shaped ID, then a CVE-shaped ID, else
+fabricated or malformed.
 
-- {Path(args.before).stem}: {pct(cb['n_bad'], cb['total'])} unsupported.
-{bad(cb)}
-- {Path(args.run).stem}: {pct(ca['n_bad'], ca['total'])} unsupported.
-{bad(ca)}
-- Supported citations in {Path(args.run).stem}: {ca['legal']} to legal or control
-  text, {ca['fact']} to facts (asset record, CVE description).
+- {pct(ca['n_bad'], ca['total'])} unsupported.
+{bad}
+- {echo} of the {ca['n_bad']} are the prompt's own example IDs copied back. They
+  resolve to real chunks, so the copying was invisible until the examples
+  were traced. Model errors excluding those: {pct(genuine, ca['total'])}.
+- Supported: {ca['legal']} citations to legal or control text, {ca['fact']} to facts
+  (asset record, CVE description).
 - Facts-only ratings (supported, no legal source): {pct(ca['facts_only'], ca['n_factors'])};
-  above `none`: {ca['facts_only_above_none']}. {Path(args.before).stem}: facts were not
-  citable, so 0 by construction.
+  above `none`: {ca['facts_only_above_none']}{' (so all are `none`)' if ca['facts_only'] and not ca['facts_only_above_none'] else ''}.
 
-Supports: read the unsupported rate together with the facts-only rate. Making
-facts citable lowers the first by construction.
+Supports: of {ca['total']} citations, {genuine} ({genuine / ca['total']:.1%}) are model
+errors; {echo} more trace to the prompt's own examples. Read beside the
+facts-only rate, since making facts citable lowers the unsupported rate by
+construction.
 
 ## model_comparison.png
 
@@ -600,8 +642,8 @@ prompt v2. One run each.
 - Ungrounded factors: {sa['ungrounded']} vs {sb['ungrounded']} of {sa['n_factors_expected']}.
 - Schema failures: {sa['schema']} vs {sb['schema']}.
 - Unsupported citation rate: {pct(sa['bad'], sa['cites'])} vs {pct(sb['bad'], sb['cites'])}.
-  (CLAUDE.md previously gave 50% for 3b; that was bad ratings over findings,
-  4 of 8, the same metric error as the 6%-as-19% bug.)
+  An earlier figure of 50% for 3b was bad ratings over findings (4 of 8),
+  the same metric error as the 6%-as-19% bug.
 - Mean confidence: {sa['confidence']:.2f} vs {sb['confidence']:.2f}.
 
 Supports: the 3b model fails too often to ground a rating; the 8b model is
@@ -611,8 +653,7 @@ the smallest that works.
 
 The pilot run rescored at every weight on the two scored factors from 0.00 to
 1.00 in steps of 0.05, inside-block ratios fixed. Factor values are identical
-at every point: one model run, scored many ways. Data:
-`{args.sweep}`.
+at every point: one model run, scored many ways.
 
 - Default (0.35): tau {d['kendall_tau']:.3f}, {d['non_kev_above_lowest_kev']} non-KEV
   findings above the lowest KEV finding.
@@ -623,12 +664,20 @@ at every point: one model run, scored many ways. Data:
   {min(flat):.2f} to {max(flat):.2f}, then rises to {rows[1.0]['non_kev_above_lowest_kev']}
   at 1.00. Tau falls from {rows[0.0]['kendall_tau']:.3f} at 0.00 to
   {rows[1.0]['kendall_tau']:.3f} at 1.00.
-- {n_override} findings hit the KEV privacy override and stay critical at every
+- {len(override)} findings hit the KEV privacy override and stay critical at every
   share, which damps the measured effect.
 
 Supports: whether the factors can outrank exploitation status depends on the
 weights, and the dependence is a step rather than a slope. This is reported as
 a finding, not tuned away.
+
+## Inputs and their limits
+
+- pilot-v2 and pilot-v3 used different EPSS data: the cache expires after 24
+  hours, and 31 of 52 EPSS scores changed between them. Comparisons across
+  pilots mix that in. Within pilot-v3 the feed is fixed and snapshotted.
+- The first-sample and model-comparison runs are single runs on the 8-finding
+  sample organization.
 """
     path.write_text(text, encoding="utf-8", newline="\n")
     print(f"wrote {path}")

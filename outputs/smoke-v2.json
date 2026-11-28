@@ -1,0 +1,962 @@
+{
+ "config": {
+  "model": "local:llama3.1:8b",
+  "temperature": 0.0,
+  "prompt_version": "v2",
+  "retrieval_k": 6,
+  "repeats": 1,
+  "seed": 0,
+  "w_epss": 0.45,
+  "w_kev": 0.2,
+  "w_privacy": 0.2,
+  "w_regulatory": 0.15
+ },
+ "runs": [
+  [
+   {
+    "finding": {
+     "finding_id": "F-0001",
+     "cve_id": "CVE-2021-44228",
+     "asset_id": "APP-001",
+     "product": "Apache Log4j",
+     "version": "2.14.1",
+     "first_seen": null
+    },
+    "imported": {
+     "cvss_base_score": 10.0,
+     "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:C/C:H/I:H/A:H",
+     "epss_score": 0.99999,
+     "epss_percentile": 1.0,
+     "in_kev": true,
+     "kev_date_added": "2021-12-10",
+     "asset_criticality": 5
+    },
+    "factors": [
+     {
+      "factor": "privacy_exposure",
+      "value": "severe",
+      "confidence": 1.0,
+      "rationale": "The vulnerability allows an attacker to execute arbitrary code loaded from LDAP servers, which reaches sensitive personal information held by the Patient portal. This would engage a reporting or notification obligation under PIPEDA.",
+      "citations": [
+       "pipeda:clause-4.7.2-safeguards-proportionate-to-sensitivity",
+       "pipeda:section-10.1-7-definition-of-significant-harm"
+      ]
+     },
+     {
+      "factor": "regulatory_exposure",
+      "value": "significant",
+      "confidence": 0.0,
+      "rationale": "The vulnerability defeats the control of protecting against attacker-controlled LDAP and other JNDI related endpoints, which is a required control for reporting breaches under PIPEDA. This would be an audit finding.",
+      "citations": [
+       "obligations:opc-guidance-responsibility-and-control",
+       "obligations:opc-guidance-reporting-threshold"
+      ]
+     }
+    ],
+    "evidence": [
+     {
+      "evidence_id": "obligations:opc-guidance-definition-of-significant-harm",
+      "source": "obligations",
+      "locator": "opc-guidance-definition-of-significant-harm",
+      "text": "Significant harm includes bodily harm, humiliation, damage to reputation or relationships, loss of employment, business or professional opportunities, financial loss, identity theft, negative effects on the credit record and damage to or loss of property.\n\nFactors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm include the sensitivity of the personal information involved in the breach of security safeguards and the probability the personal information has been/is/will be misused.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:clause-4.7.1-protection-against-loss-and-unauthorized-use",
+      "source": "pipeda",
+      "locator": "clause-4.7.1-protection-against-loss-and-unauthorized-use",
+      "text": "The security safeguards shall protect personal information against loss or theft, as well as unauthorized access, disclosure, copying, use, or modification. Organizations shall protect personal information regardless of the format in which it is held.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:section-10.1-8-real-risk-of-significant-harm-factors",
+      "source": "pipeda",
+      "locator": "section-10.1-8-real-risk-of-significant-harm-factors",
+      "text": "The factors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm to the individual include\n\n- (a) the sensitivity of the personal information involved in the breach;\n- (b) the probability that the personal information has been, is being or will be misused; and\n- (c) any other prescribed factor.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-rrosh-assessment-framework",
+      "source": "obligations",
+      "locator": "opc-guidance-rrosh-assessment-framework",
+      "text": "As an accountable organization, you should develop a framework for assessing the real risk of significant harm. This will ensure that all breaches are assessed consistently.\n\nThe factors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm to the individual include:\n\n- the sensitivity of the personal information involved in the breach; and\n- the probability that the personal information has been, is being, or will be, misused.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:clause-4.7.2-safeguards-proportionate-to-sensitivity",
+      "source": "pipeda",
+      "locator": "clause-4.7.2-safeguards-proportionate-to-sensitivity",
+      "text": "The nature of the safeguards will vary depending on the sensitivity of the information that has been collected, the amount, distribution, and format of the information, and the method of storage. More sensitive information should be safeguarded by a higher level of protection. The concept of sensitivity is discussed in Clause 4.3.4.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:clause-4.9.1-informing-and-giving-access",
+      "source": "pipeda",
+      "locator": "clause-4.9.1-informing-and-giving-access",
+      "text": "Upon request, an organization shall inform an individual whether or not the organization holds personal information about the individual. Organizations are encouraged to indicate the source of this information. The organization shall allow the individual access to this information. However, the organization may choose to make sensitive medical information available through a medical practitioner. In addition, the organization shall provide an account of the use that has been made or is being made of this information and an account of the third parties to which it has been disclosed.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-responsibility-and-control",
+      "source": "obligations",
+      "locator": "opc-guidance-responsibility-and-control",
+      "text": "The Act requires an organization to report a breach involving personal information under its control. Therefore, the obligation to report the breach rests with an organization in control of the personal information implicated in the breach.\n\nThe term control is not defined in the Act and is used in a number of provisions and contexts, which can lead to some ambiguity as to its meaning.\n\nQuestions about the issue of control may arise in particular where an organization (the \"principal organization\") has transferred personal information to a third party for processing and a breach occurs while the personal information is with the processor.\n\nIn this regard, we note that PIPEDA's accountability principle provides that an organization remains responsible for the personal information it has transferred to a third party for processing. In addition, we have heard from many stakeholders that requiring both the principal organization and the processor to report the breach would be largely inconsistent with existing business practices and raise various operational concerns.\n\nTherefore in this context, we find it reasonable to interpret the principal organization as having control of the personal information and therefore responsibility for breach reporting in respect of a breach that occurs with the third party processor.\n\nIn so doing, the principal organization will need to ensure there are sufficient contractual arrangements in place with the processor to address compliance with the breach provisions set out in PIPEDA. The same would be true for notification and record-keeping obligations.\n\nThat said, business relationships can be very complex and determining who has personal information \"under its control\" needs to be assessed on a case-by-case basis. This assessment can be informed by relevant contractual arrangements and commercial realities between organizations. Evolving business models and shifting roles may also impact the assessment. For instance, if an organization that is a processor uses or discloses the same personal information for other purposes, it is no longer simply processing the personal information on behalf of another organization and is thereby acting as an organization \"in control\" of the information.\n\nIn addition, an organization that processes personal information on behalf of another organization still has obligations under the Act in respect of the personal information in its possession or custody, as an organization that collects, uses or discloses personal information in the course of commercial activities.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-reporting-threshold",
+      "source": "obligations",
+      "locator": "opc-guidance-reporting-threshold",
+      "text": "No. The law requires that you report any breach of security safeguards involving personal information under your control if it is reasonable in the circumstances to believe that the breach of security safeguards creates a real risk of significant harm (RROSH) to an individual.\n\nWhether a breach of security safeguards affects one person or a 1,000, it will still need to be reported if your assessment indicates there is a real risk of significant harm resulting from the breach.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-assessing-sensitivity",
+      "source": "obligations",
+      "locator": "opc-guidance-assessing-sensitivity",
+      "text": "PIPEDA does not define sensitivity. However, the concept of sensitivity of personal information is discussed in Principle 4.3.4 of PIPEDA.\n\nFollowing a breach, to determine sensitivity, it is therefore important to examine both what personal information has been breached and the circumstances.\n\nAlong with health and financial information, certain types of information will generally be considered sensitive because of the specific risks to individuals when said information is collected, used or disclosed. This would include information such as ethnic and racial origins, political opinions, genetic data, uniquely identifying biometric data, an individual's sex life or sexual orientation, and religious/philosophical beliefs.\n\nCertain information may on its face be clearly sensitive. Other information may not be.\n\nThe circumstances of the breach may make the information more or less sensitive. The potential harms that could accrue to an individual are also an important factor.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:section-3-contents-of-notification-to-affected-individual",
+      "source": "obligations",
+      "locator": "section-3-contents-of-notification-to-affected-individual",
+      "text": "A notification provided by an organization, in accordance with subsection 10.1(3) of the Act, to an affected individual with respect to a breach of security safeguards must contain\n\n- (a) a description of the circumstances of the breach;\n- (b) the day on which, or period during which, the breach occurred or, if neither is known, the approximate period;\n- (c) a description of the personal information that is the subject of the breach to the extent that the information is known;\n- (d) a description of the steps that the organization has taken to reduce the risk of harm that could result from the breach;\n- (e) a description of the steps that affected individuals could take to reduce the risk of harm that could result from the breach or to mitigate that harm; and\n- (f) contact information that the affected individual can use to obtain further information about the breach.",
+      "retrieved_at": null
+     }
+    ],
+    "composite_score": 0.9499955000000001,
+    "tier": "critical",
+    "model": "local:llama3.1:8b",
+    "prompt_version": "v2",
+    "run_id": "smoke-v2-0",
+    "flags": [
+     "privacy_exposure:unsupported_citation"
+    ]
+   },
+   {
+    "finding": {
+     "finding_id": "F-0002",
+     "cve_id": "CVE-2023-4863",
+     "asset_id": "WEB-002",
+     "product": "libwebp",
+     "version": "1.2.4",
+     "first_seen": null
+    },
+    "imported": {
+     "cvss_base_score": 8.8,
+     "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H",
+     "epss_score": 0.99979,
+     "epss_percentile": 0.9998,
+     "in_kev": true,
+     "kev_date_added": "2023-09-13",
+     "asset_criticality": 5
+    },
+    "factors": [
+     {
+      "factor": "privacy_exposure",
+      "value": "none",
+      "confidence": 1.0,
+      "rationale": "The affected asset holds only public data, and the vulnerability does not allow access to sensitive personal information. According to [pipeda:section-10.1-7-definition-of-significant-harm], significant harm includes bodily harm, humiliation, damage to reputation or relationships, loss of employment, business or professional opportunities, financial loss, identity theft, negative effects on the credit record and damage to or loss of property. Since the asset holds only public data, there is no risk of significant harm.",
+      "citations": [
+       "pipeda:section-10.1-7-definition-of-significant-harm"
+      ]
+     },
+     {
+      "factor": "regulatory_exposure",
+      "value": "none",
+      "confidence": 0.0,
+      "rationale": "The affected asset is a public marketing site with no accounts, and the vulnerability does not involve personal information under the organization's control.",
+      "citations": [
+       "nist_csf:pr.ps-01-platform-security",
+       "obligations:opc-guidance-responsibility-and-control"
+      ]
+     }
+    ],
+    "evidence": [
+     {
+      "evidence_id": "obligations:opc-guidance-definition-of-significant-harm",
+      "source": "obligations",
+      "locator": "opc-guidance-definition-of-significant-harm",
+      "text": "Significant harm includes bodily harm, humiliation, damage to reputation or relationships, loss of employment, business or professional opportunities, financial loss, identity theft, negative effects on the credit record and damage to or loss of property.\n\nFactors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm include the sensitivity of the personal information involved in the breach of security safeguards and the probability the personal information has been/is/will be misused.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:section-10.1-8-real-risk-of-significant-harm-factors",
+      "source": "pipeda",
+      "locator": "section-10.1-8-real-risk-of-significant-harm-factors",
+      "text": "The factors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm to the individual include\n\n- (a) the sensitivity of the personal information involved in the breach;\n- (b) the probability that the personal information has been, is being or will be misused; and\n- (c) any other prescribed factor.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-rrosh-assessment-framework",
+      "source": "obligations",
+      "locator": "opc-guidance-rrosh-assessment-framework",
+      "text": "As an accountable organization, you should develop a framework for assessing the real risk of significant harm. This will ensure that all breaches are assessed consistently.\n\nThe factors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm to the individual include:\n\n- the sensitivity of the personal information involved in the breach; and\n- the probability that the personal information has been, is being, or will be, misused.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:section-10.1-1-report-to-commissioner",
+      "source": "pipeda",
+      "locator": "section-10.1-1-report-to-commissioner",
+      "text": "An organization shall report to the Commissioner any breach of security safeguards involving personal information under its control if it is reasonable in the circumstances to believe that the breach creates a real risk of significant harm to an individual.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:section-10.1-7-definition-of-significant-harm",
+      "source": "pipeda",
+      "locator": "section-10.1-7-definition-of-significant-harm",
+      "text": "For the purpose of this section, significant harm includes bodily harm, humiliation, damage to reputation or relationships, loss of employment, business or professional opportunities, financial loss, identity theft, negative effects on the credit record and damage to or loss of property.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:section-10.1-3-notification-to-individual",
+      "source": "pipeda",
+      "locator": "section-10.1-3-notification-to-individual",
+      "text": "Unless otherwise prohibited by law, an organization shall notify an individual of any breach of security safeguards involving the individual's personal information under the organization's control if it is reasonable in the circumstances to believe that the breach creates a real risk of significant harm to the individual.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-responsibility-and-control",
+      "source": "obligations",
+      "locator": "opc-guidance-responsibility-and-control",
+      "text": "The Act requires an organization to report a breach involving personal information under its control. Therefore, the obligation to report the breach rests with an organization in control of the personal information implicated in the breach.\n\nThe term control is not defined in the Act and is used in a number of provisions and contexts, which can lead to some ambiguity as to its meaning.\n\nQuestions about the issue of control may arise in particular where an organization (the \"principal organization\") has transferred personal information to a third party for processing and a breach occurs while the personal information is with the processor.\n\nIn this regard, we note that PIPEDA's accountability principle provides that an organization remains responsible for the personal information it has transferred to a third party for processing. In addition, we have heard from many stakeholders that requiring both the principal organization and the processor to report the breach would be largely inconsistent with existing business practices and raise various operational concerns.\n\nTherefore in this context, we find it reasonable to interpret the principal organization as having control of the personal information and therefore responsibility for breach reporting in respect of a breach that occurs with the third party processor.\n\nIn so doing, the principal organization will need to ensure there are sufficient contractual arrangements in place with the processor to address compliance with the breach provisions set out in PIPEDA. The same would be true for notification and record-keeping obligations.\n\nThat said, business relationships can be very complex and determining who has personal information \"under its control\" needs to be assessed on a case-by-case basis. This assessment can be informed by relevant contractual arrangements and commercial realities between organizations. Evolving business models and shifting roles may also impact the assessment. For instance, if an organization that is a processor uses or discloses the same personal information for other purposes, it is no longer simply processing the personal information on behalf of another organization and is thereby acting as an organization \"in control\" of the information.\n\nIn addition, an organization that processes personal information on behalf of another organization still has obligations under the Act in respect of the personal information in its possession or custody, as an organization that collects, uses or discloses personal information in the course of commercial activities.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-reporting-threshold",
+      "source": "obligations",
+      "locator": "opc-guidance-reporting-threshold",
+      "text": "No. The law requires that you report any breach of security safeguards involving personal information under your control if it is reasonable in the circumstances to believe that the breach of security safeguards creates a real risk of significant harm (RROSH) to an individual.\n\nWhether a breach of security safeguards affects one person or a 1,000, it will still need to be reported if your assessment indicates there is a real risk of significant harm resulting from the breach.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "nist_csf:pr.ps-01-platform-security",
+      "source": "nist_csf",
+      "locator": "pr.ps-01-platform-security",
+      "text": "Configuration management practices are established and applied",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "nist_csf:pr.ir-01-technology-infrastructure-resilience",
+      "source": "nist_csf",
+      "locator": "pr.ir-01-technology-infrastructure-resilience",
+      "text": "Networks and environments are protected from unauthorized logical access and usage",
+      "retrieved_at": null
+     }
+    ],
+    "composite_score": 0.6499055,
+    "tier": "high",
+    "model": "local:llama3.1:8b",
+    "prompt_version": "v2",
+    "run_id": "smoke-v2-0",
+    "flags": []
+   },
+   {
+    "finding": {
+     "finding_id": "F-0003",
+     "cve_id": "CVE-2014-0160",
+     "asset_id": "IDP-001",
+     "product": "OpenSSL",
+     "version": "1.0.1f",
+     "first_seen": null
+    },
+    "imported": {
+     "cvss_base_score": 7.5,
+     "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+     "epss_score": 0.99999,
+     "epss_percentile": 0.99997,
+     "in_kev": true,
+     "kev_date_added": "2022-05-04",
+     "asset_criticality": 5
+    },
+    "factors": [
+     {
+      "factor": "privacy_exposure",
+      "value": "significant",
+      "confidence": 0.8,
+      "rationale": "The vulnerability allows sensitive information to be obtained from process memory, which includes private keys. The asset holds personal information, and the breach would engage a reporting obligation under PIPEDA.",
+      "citations": [
+       "pipeda:section-10.1-1-report-to-commissioner",
+       "pipeda:section-10.1-7-definition-of-significant-harm"
+      ]
+     },
+     {
+      "factor": "regulatory_exposure",
+      "value": "significant",
+      "confidence": 1.0,
+      "rationale": "The Heartbleed bug defeats the control of protecting sensitive information from process memory, which is a required control under PIPEDA. The asset is in scope for PIPEDA, and the breach involves personal information, which must be reported if there is a real risk of significant harm.",
+      "citations": [
+       "obligations:opc-guidance-responsibility-and-control",
+       "obligations:opc-guidance-reporting-threshold"
+      ]
+     }
+    ],
+    "evidence": [
+     {
+      "evidence_id": "obligations:opc-guidance-definition-of-significant-harm",
+      "source": "obligations",
+      "locator": "opc-guidance-definition-of-significant-harm",
+      "text": "Significant harm includes bodily harm, humiliation, damage to reputation or relationships, loss of employment, business or professional opportunities, financial loss, identity theft, negative effects on the credit record and damage to or loss of property.\n\nFactors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm include the sensitivity of the personal information involved in the breach of security safeguards and the probability the personal information has been/is/will be misused.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:clause-4.7.1-protection-against-loss-and-unauthorized-use",
+      "source": "pipeda",
+      "locator": "clause-4.7.1-protection-against-loss-and-unauthorized-use",
+      "text": "The security safeguards shall protect personal information against loss or theft, as well as unauthorized access, disclosure, copying, use, or modification. Organizations shall protect personal information regardless of the format in which it is held.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:section-10.1-8-real-risk-of-significant-harm-factors",
+      "source": "pipeda",
+      "locator": "section-10.1-8-real-risk-of-significant-harm-factors",
+      "text": "The factors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm to the individual include\n\n- (a) the sensitivity of the personal information involved in the breach;\n- (b) the probability that the personal information has been, is being or will be misused; and\n- (c) any other prescribed factor.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:section-10.1-7-definition-of-significant-harm",
+      "source": "pipeda",
+      "locator": "section-10.1-7-definition-of-significant-harm",
+      "text": "For the purpose of this section, significant harm includes bodily harm, humiliation, damage to reputation or relationships, loss of employment, business or professional opportunities, financial loss, identity theft, negative effects on the credit record and damage to or loss of property.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-rrosh-assessment-framework",
+      "source": "obligations",
+      "locator": "opc-guidance-rrosh-assessment-framework",
+      "text": "As an accountable organization, you should develop a framework for assessing the real risk of significant harm. This will ensure that all breaches are assessed consistently.\n\nThe factors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm to the individual include:\n\n- the sensitivity of the personal information involved in the breach; and\n- the probability that the personal information has been, is being, or will be, misused.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:section-10.1-1-report-to-commissioner",
+      "source": "pipeda",
+      "locator": "section-10.1-1-report-to-commissioner",
+      "text": "An organization shall report to the Commissioner any breach of security safeguards involving personal information under its control if it is reasonable in the circumstances to believe that the breach creates a real risk of significant harm to an individual.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-responsibility-and-control",
+      "source": "obligations",
+      "locator": "opc-guidance-responsibility-and-control",
+      "text": "The Act requires an organization to report a breach involving personal information under its control. Therefore, the obligation to report the breach rests with an organization in control of the personal information implicated in the breach.\n\nThe term control is not defined in the Act and is used in a number of provisions and contexts, which can lead to some ambiguity as to its meaning.\n\nQuestions about the issue of control may arise in particular where an organization (the \"principal organization\") has transferred personal information to a third party for processing and a breach occurs while the personal information is with the processor.\n\nIn this regard, we note that PIPEDA's accountability principle provides that an organization remains responsible for the personal information it has transferred to a third party for processing. In addition, we have heard from many stakeholders that requiring both the principal organization and the processor to report the breach would be largely inconsistent with existing business practices and raise various operational concerns.\n\nTherefore in this context, we find it reasonable to interpret the principal organization as having control of the personal information and therefore responsibility for breach reporting in respect of a breach that occurs with the third party processor.\n\nIn so doing, the principal organization will need to ensure there are sufficient contractual arrangements in place with the processor to address compliance with the breach provisions set out in PIPEDA. The same would be true for notification and record-keeping obligations.\n\nThat said, business relationships can be very complex and determining who has personal information \"under its control\" needs to be assessed on a case-by-case basis. This assessment can be informed by relevant contractual arrangements and commercial realities between organizations. Evolving business models and shifting roles may also impact the assessment. For instance, if an organization that is a processor uses or discloses the same personal information for other purposes, it is no longer simply processing the personal information on behalf of another organization and is thereby acting as an organization \"in control\" of the information.\n\nIn addition, an organization that processes personal information on behalf of another organization still has obligations under the Act in respect of the personal information in its possession or custody, as an organization that collects, uses or discloses personal information in the course of commercial activities.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-reporting-threshold",
+      "source": "obligations",
+      "locator": "opc-guidance-reporting-threshold",
+      "text": "No. The law requires that you report any breach of security safeguards involving personal information under your control if it is reasonable in the circumstances to believe that the breach of security safeguards creates a real risk of significant harm (RROSH) to an individual.\n\nWhether a breach of security safeguards affects one person or a 1,000, it will still need to be reported if your assessment indicates there is a real risk of significant harm resulting from the breach.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:section-3-contents-of-notification-to-affected-individual",
+      "source": "obligations",
+      "locator": "section-3-contents-of-notification-to-affected-individual",
+      "text": "A notification provided by an organization, in accordance with subsection 10.1(3) of the Act, to an affected individual with respect to a breach of security safeguards must contain\n\n- (a) a description of the circumstances of the breach;\n- (b) the day on which, or period during which, the breach occurred or, if neither is known, the approximate period;\n- (c) a description of the personal information that is the subject of the breach to the extent that the information is known;\n- (d) a description of the steps that the organization has taken to reduce the risk of harm that could result from the breach;\n- (e) a description of the steps that affected individuals could take to reduce the risk of harm that could result from the breach or to mitigate that harm; and\n- (f) contact information that the affected individual can use to obtain further information about the breach.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-assessing-probability-of-misuse",
+      "source": "obligations",
+      "locator": "opc-guidance-assessing-probability-of-misuse",
+      "text": "Some questions you may wish to consider are:\n\n- What happened and how likely is it that someone would be harmed by the breach?\n- Who actually accessed or could have accessed the personal information?\n- How long has the personal information been exposed?\n- Is there evidence of malicious intent (e.g., theft, hacking)?\n- Were a number of pieces of personal information breached, thus raising the risk of misuse?\n- Is the breached information in the hands of an individual/entity that represents a reputation risk to the individual(s) in and of itself? (e.g. an ex-spouse or a boss depending on specific circumstances)\n- Was the information exposed to limited/known entities who have committed to destroy and not disclose the data?\n- Was the information exposed to individuals/entities who have a low likelihood of sharing the information in a way that would cause harm? (e.g. in the case of an accidental disclosure to unintended recipients)\n- Was the information exposed to individuals/entities who are unknown or to a large number of individuals, where certain individuals might use or share the information in a way that would cause harm?\n- Is the information known to be exposed to entities/individuals who are likely to attempt to cause harm with it (e.g. information thieves)?\n- Has harm materialized (demonstration of misuse)?\n- Was the information lost, inappropriately accessed or stolen?\n- Has the personal information been recovered?\n- Is the personal information adequately encrypted, anonymized or otherwise not easily accessible?",
+      "retrieved_at": null
+     }
+    ],
+    "composite_score": 0.8833288333333333,
+    "tier": "critical",
+    "model": "local:llama3.1:8b",
+    "prompt_version": "v2",
+    "run_id": "smoke-v2-0",
+    "flags": []
+   },
+   {
+    "finding": {
+     "finding_id": "F-0004",
+     "cve_id": "CVE-2017-5638",
+     "asset_id": "LAB-003",
+     "product": "Apache Struts",
+     "version": "2.3.31",
+     "first_seen": null
+    },
+    "imported": {
+     "cvss_base_score": 9.8,
+     "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss_score": 0.99999,
+     "epss_percentile": 0.99995,
+     "in_kev": true,
+     "kev_date_added": "2021-11-03",
+     "asset_criticality": 1
+    },
+    "factors": [
+     {
+      "factor": "privacy_exposure",
+      "value": "none",
+      "confidence": 1.0,
+      "rationale": "The asset holds only internal data, which is not sensitive personal information. The vulnerability allows remote attackers to execute arbitrary commands, but there is no indication that personal information is reachable or at risk.",
+      "citations": [
+       "pipeda:section-10.1-7-definition-of-significant-harm"
+      ]
+     },
+     {
+      "factor": "regulatory_exposure",
+      "value": "none",
+      "confidence": 1.0,
+      "rationale": "The affected asset is a research sandbox with isolated network exposure, and the vulnerability does not involve personal data. The controls mentioned in the evidence (identity management, authentication, platform security, and configuration management) are not directly affected by this vulnerability.",
+      "citations": [
+       "nist_csf:pr.aa-06-identity-management-authentication",
+       "nist_csf:pr.ps-01-platform-security"
+      ]
+     }
+    ],
+    "evidence": [
+     {
+      "evidence_id": "obligations:opc-guidance-definition-of-significant-harm",
+      "source": "obligations",
+      "locator": "opc-guidance-definition-of-significant-harm",
+      "text": "Significant harm includes bodily harm, humiliation, damage to reputation or relationships, loss of employment, business or professional opportunities, financial loss, identity theft, negative effects on the credit record and damage to or loss of property.\n\nFactors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm include the sensitivity of the personal information involved in the breach of security safeguards and the probability the personal information has been/is/will be misused.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:section-10.1-8-real-risk-of-significant-harm-factors",
+      "source": "pipeda",
+      "locator": "section-10.1-8-real-risk-of-significant-harm-factors",
+      "text": "The factors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm to the individual include\n\n- (a) the sensitivity of the personal information involved in the breach;\n- (b) the probability that the personal information has been, is being or will be misused; and\n- (c) any other prescribed factor.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-rrosh-assessment-framework",
+      "source": "obligations",
+      "locator": "opc-guidance-rrosh-assessment-framework",
+      "text": "As an accountable organization, you should develop a framework for assessing the real risk of significant harm. This will ensure that all breaches are assessed consistently.\n\nThe factors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm to the individual include:\n\n- the sensitivity of the personal information involved in the breach; and\n- the probability that the personal information has been, is being, or will be, misused.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:section-10.1-1-report-to-commissioner",
+      "source": "pipeda",
+      "locator": "section-10.1-1-report-to-commissioner",
+      "text": "An organization shall report to the Commissioner any breach of security safeguards involving personal information under its control if it is reasonable in the circumstances to believe that the breach creates a real risk of significant harm to an individual.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:section-10.1-7-definition-of-significant-harm",
+      "source": "pipeda",
+      "locator": "section-10.1-7-definition-of-significant-harm",
+      "text": "For the purpose of this section, significant harm includes bodily harm, humiliation, damage to reputation or relationships, loss of employment, business or professional opportunities, financial loss, identity theft, negative effects on the credit record and damage to or loss of property.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-reporting-threshold",
+      "source": "obligations",
+      "locator": "opc-guidance-reporting-threshold",
+      "text": "No. The law requires that you report any breach of security safeguards involving personal information under your control if it is reasonable in the circumstances to believe that the breach of security safeguards creates a real risk of significant harm (RROSH) to an individual.\n\nWhether a breach of security safeguards affects one person or a 1,000, it will still need to be reported if your assessment indicates there is a real risk of significant harm resulting from the breach.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "nist_csf:pr.aa-06-identity-management-authentication",
+      "source": "nist_csf",
+      "locator": "pr.aa-06-identity-management-authentication",
+      "text": "Physical access to assets is managed, monitored, and enforced commensurate with risk",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-responsibility-and-control",
+      "source": "obligations",
+      "locator": "opc-guidance-responsibility-and-control",
+      "text": "The Act requires an organization to report a breach involving personal information under its control. Therefore, the obligation to report the breach rests with an organization in control of the personal information implicated in the breach.\n\nThe term control is not defined in the Act and is used in a number of provisions and contexts, which can lead to some ambiguity as to its meaning.\n\nQuestions about the issue of control may arise in particular where an organization (the \"principal organization\") has transferred personal information to a third party for processing and a breach occurs while the personal information is with the processor.\n\nIn this regard, we note that PIPEDA's accountability principle provides that an organization remains responsible for the personal information it has transferred to a third party for processing. In addition, we have heard from many stakeholders that requiring both the principal organization and the processor to report the breach would be largely inconsistent with existing business practices and raise various operational concerns.\n\nTherefore in this context, we find it reasonable to interpret the principal organization as having control of the personal information and therefore responsibility for breach reporting in respect of a breach that occurs with the third party processor.\n\nIn so doing, the principal organization will need to ensure there are sufficient contractual arrangements in place with the processor to address compliance with the breach provisions set out in PIPEDA. The same would be true for notification and record-keeping obligations.\n\nThat said, business relationships can be very complex and determining who has personal information \"under its control\" needs to be assessed on a case-by-case basis. This assessment can be informed by relevant contractual arrangements and commercial realities between organizations. Evolving business models and shifting roles may also impact the assessment. For instance, if an organization that is a processor uses or discloses the same personal information for other purposes, it is no longer simply processing the personal information on behalf of another organization and is thereby acting as an organization \"in control\" of the information.\n\nIn addition, an organization that processes personal information on behalf of another organization still has obligations under the Act in respect of the personal information in its possession or custody, as an organization that collects, uses or discloses personal information in the course of commercial activities.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "nist_csf:pr.ps-01-platform-security",
+      "source": "nist_csf",
+      "locator": "pr.ps-01-platform-security",
+      "text": "Configuration management practices are established and applied",
+      "retrieved_at": null
+     }
+    ],
+    "composite_score": 0.41363349999999993,
+    "tier": "medium",
+    "model": "local:llama3.1:8b",
+    "prompt_version": "v2",
+    "run_id": "smoke-v2-0",
+    "flags": []
+   },
+   {
+    "finding": {
+     "finding_id": "F-0005",
+     "cve_id": "CVE-2019-0708",
+     "asset_id": "FIN-001",
+     "product": "Microsoft RDP",
+     "version": "Windows Server 2008 R2",
+     "first_seen": null
+    },
+    "imported": {
+     "cvss_base_score": 9.8,
+     "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss_score": 0.99999,
+     "epss_percentile": 0.99999,
+     "in_kev": true,
+     "kev_date_added": "2021-11-03",
+     "asset_criticality": 4
+    },
+    "factors": [
+     {
+      "factor": "privacy_exposure",
+      "value": "severe",
+      "confidence": 1.0,
+      "rationale": "The vulnerability allows remote code execution, which reaches sensitive personal information (personal and confidential) held by the asset, and a breach would engage a reporting obligation under [pipeda:section-10.1-1-report-to-commissioner].",
+      "citations": [
+       "pipeda:section-10.1-1-report-to-commissioner",
+       "pipeda:clause-4.7.1-protection-against-loss-and-unauthorized-use"
+      ]
+     },
+     {
+      "factor": "regulatory_exposure",
+      "value": "significant",
+      "confidence": 1.0,
+      "rationale": "The vulnerability defeats the control of protecting personal information under the organization's control, as defined in OPC guidance responsibility and control. This would be an audit finding under the Act.",
+      "citations": [
+       "obligations:opc-guidance-responsibility-and-control"
+      ]
+     }
+    ],
+    "evidence": [
+     {
+      "evidence_id": "obligations:opc-guidance-definition-of-significant-harm",
+      "source": "obligations",
+      "locator": "opc-guidance-definition-of-significant-harm",
+      "text": "Significant harm includes bodily harm, humiliation, damage to reputation or relationships, loss of employment, business or professional opportunities, financial loss, identity theft, negative effects on the credit record and damage to or loss of property.\n\nFactors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm include the sensitivity of the personal information involved in the breach of security safeguards and the probability the personal information has been/is/will be misused.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:clause-4.1.3-third-party-processing",
+      "source": "pipeda",
+      "locator": "clause-4.1.3-third-party-processing",
+      "text": "An organization is responsible for personal information in its possession or custody, including information that has been transferred to a third party for processing. The organization shall use contractual or other means to provide a comparable level of protection while the information is being processed by a third party.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:section-10.1-8-real-risk-of-significant-harm-factors",
+      "source": "pipeda",
+      "locator": "section-10.1-8-real-risk-of-significant-harm-factors",
+      "text": "The factors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm to the individual include\n\n- (a) the sensitivity of the personal information involved in the breach;\n- (b) the probability that the personal information has been, is being or will be misused; and\n- (c) any other prescribed factor.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-rrosh-assessment-framework",
+      "source": "obligations",
+      "locator": "opc-guidance-rrosh-assessment-framework",
+      "text": "As an accountable organization, you should develop a framework for assessing the real risk of significant harm. This will ensure that all breaches are assessed consistently.\n\nThe factors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm to the individual include:\n\n- the sensitivity of the personal information involved in the breach; and\n- the probability that the personal information has been, is being, or will be, misused.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:clause-4.7.1-protection-against-loss-and-unauthorized-use",
+      "source": "pipeda",
+      "locator": "clause-4.7.1-protection-against-loss-and-unauthorized-use",
+      "text": "The security safeguards shall protect personal information against loss or theft, as well as unauthorized access, disclosure, copying, use, or modification. Organizations shall protect personal information regardless of the format in which it is held.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:section-10.1-1-report-to-commissioner",
+      "source": "pipeda",
+      "locator": "section-10.1-1-report-to-commissioner",
+      "text": "An organization shall report to the Commissioner any breach of security safeguards involving personal information under its control if it is reasonable in the circumstances to believe that the breach creates a real risk of significant harm to an individual.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-responsibility-and-control",
+      "source": "obligations",
+      "locator": "opc-guidance-responsibility-and-control",
+      "text": "The Act requires an organization to report a breach involving personal information under its control. Therefore, the obligation to report the breach rests with an organization in control of the personal information implicated in the breach.\n\nThe term control is not defined in the Act and is used in a number of provisions and contexts, which can lead to some ambiguity as to its meaning.\n\nQuestions about the issue of control may arise in particular where an organization (the \"principal organization\") has transferred personal information to a third party for processing and a breach occurs while the personal information is with the processor.\n\nIn this regard, we note that PIPEDA's accountability principle provides that an organization remains responsible for the personal information it has transferred to a third party for processing. In addition, we have heard from many stakeholders that requiring both the principal organization and the processor to report the breach would be largely inconsistent with existing business practices and raise various operational concerns.\n\nTherefore in this context, we find it reasonable to interpret the principal organization as having control of the personal information and therefore responsibility for breach reporting in respect of a breach that occurs with the third party processor.\n\nIn so doing, the principal organization will need to ensure there are sufficient contractual arrangements in place with the processor to address compliance with the breach provisions set out in PIPEDA. The same would be true for notification and record-keeping obligations.\n\nThat said, business relationships can be very complex and determining who has personal information \"under its control\" needs to be assessed on a case-by-case basis. This assessment can be informed by relevant contractual arrangements and commercial realities between organizations. Evolving business models and shifting roles may also impact the assessment. For instance, if an organization that is a processor uses or discloses the same personal information for other purposes, it is no longer simply processing the personal information on behalf of another organization and is thereby acting as an organization \"in control\" of the information.\n\nIn addition, an organization that processes personal information on behalf of another organization still has obligations under the Act in respect of the personal information in its possession or custody, as an organization that collects, uses or discloses personal information in the course of commercial activities.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-reporting-threshold",
+      "source": "obligations",
+      "locator": "opc-guidance-reporting-threshold",
+      "text": "No. The law requires that you report any breach of security safeguards involving personal information under your control if it is reasonable in the circumstances to believe that the breach of security safeguards creates a real risk of significant harm (RROSH) to an individual.\n\nWhether a breach of security safeguards affects one person or a 1,000, it will still need to be reported if your assessment indicates there is a real risk of significant harm resulting from the breach.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:section-3-contents-of-notification-to-affected-individual",
+      "source": "obligations",
+      "locator": "section-3-contents-of-notification-to-affected-individual",
+      "text": "A notification provided by an organization, in accordance with subsection 10.1(3) of the Act, to an affected individual with respect to a breach of security safeguards must contain\n\n- (a) a description of the circumstances of the breach;\n- (b) the day on which, or period during which, the breach occurred or, if neither is known, the approximate period;\n- (c) a description of the personal information that is the subject of the breach to the extent that the information is known;\n- (d) a description of the steps that the organization has taken to reduce the risk of harm that could result from the breach;\n- (e) a description of the steps that affected individuals could take to reduce the risk of harm that could result from the breach or to mitigate that harm; and\n- (f) contact information that the affected individual can use to obtain further information about the breach.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-assessing-probability-of-misuse",
+      "source": "obligations",
+      "locator": "opc-guidance-assessing-probability-of-misuse",
+      "text": "Some questions you may wish to consider are:\n\n- What happened and how likely is it that someone would be harmed by the breach?\n- Who actually accessed or could have accessed the personal information?\n- How long has the personal information been exposed?\n- Is there evidence of malicious intent (e.g., theft, hacking)?\n- Were a number of pieces of personal information breached, thus raising the risk of misuse?\n- Is the breached information in the hands of an individual/entity that represents a reputation risk to the individual(s) in and of itself? (e.g. an ex-spouse or a boss depending on specific circumstances)\n- Was the information exposed to limited/known entities who have committed to destroy and not disclose the data?\n- Was the information exposed to individuals/entities who have a low likelihood of sharing the information in a way that would cause harm? (e.g. in the case of an accidental disclosure to unintended recipients)\n- Was the information exposed to individuals/entities who are unknown or to a large number of individuals, where certain individuals might use or share the information in a way that would cause harm?\n- Is the information known to be exposed to entities/individuals who are likely to attempt to cause harm with it (e.g. information thieves)?\n- Has harm materialized (demonstration of misuse)?\n- Was the information lost, inappropriately accessed or stolen?\n- Has the personal information been recovered?\n- Is the personal information adequately encrypted, anonymized or otherwise not easily accessible?",
+      "retrieved_at": null
+     }
+    ],
+    "composite_score": 0.8636322727272728,
+    "tier": "critical",
+    "model": "local:llama3.1:8b",
+    "prompt_version": "v2",
+    "run_id": "smoke-v2-0",
+    "flags": []
+   },
+   {
+    "finding": {
+     "finding_id": "F-0006",
+     "cve_id": "CVE-2020-1472",
+     "asset_id": "DB-001",
+     "product": "Microsoft Netlogon",
+     "version": "Windows Server 2016",
+     "first_seen": null
+    },
+    "imported": {
+     "cvss_base_score": 5.5,
+     "cvss_vector": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N",
+     "epss_score": 0.99389,
+     "epss_percentile": 0.99941,
+     "in_kev": true,
+     "kev_date_added": "2021-11-03",
+     "asset_criticality": 3
+    },
+    "factors": [
+     {
+      "factor": "privacy_exposure",
+      "value": "severe",
+      "confidence": 1.0,
+      "rationale": "The vulnerability allows an unauthenticated attacker to obtain domain administrator access, which would expose sensitive personal information at scale, and a breach would engage a reporting or notification obligation under [pipeda:clause-4.7.2-safeguards-proportionate-to-sensitivity].",
+      "citations": [
+       "pipeda:clause-4.7.2-safeguards-proportionate-to-sensitivity",
+       "pipeda:section-10.1-8-real-risk-of-significant-harm-factors"
+      ]
+     },
+     {
+      "factor": "regulatory_exposure",
+      "value": "significant",
+      "confidence": 1.0,
+      "rationale": "The vulnerability defeats the control of secure authentication and authorization, which is a required control for protecting sensitive personal information. If exploited, an attacker could gain domain administrator access, which would be a significant gap in compliance with PIPEDA's breach reporting requirements.",
+      "citations": [
+       "obligations:opc-guidance-reporting-threshold",
+       "obligations:opc-guidance-responsibility-and-control"
+      ]
+     }
+    ],
+    "evidence": [
+     {
+      "evidence_id": "obligations:opc-guidance-definition-of-significant-harm",
+      "source": "obligations",
+      "locator": "opc-guidance-definition-of-significant-harm",
+      "text": "Significant harm includes bodily harm, humiliation, damage to reputation or relationships, loss of employment, business or professional opportunities, financial loss, identity theft, negative effects on the credit record and damage to or loss of property.\n\nFactors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm include the sensitivity of the personal information involved in the breach of security safeguards and the probability the personal information has been/is/will be misused.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:clause-4.7.3-methods-of-protection",
+      "source": "pipeda",
+      "locator": "clause-4.7.3-methods-of-protection",
+      "text": "The methods of protection should include\n\n- (a) physical measures, for example, locked filing cabinets and restricted access to offices;\n- (b) organizational measures, for example, security clearances and limiting access on a \"need-to-know\" basis; and\n- (c) technological measures, for example, the use of passwords and encryption.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:section-10.1-8-real-risk-of-significant-harm-factors",
+      "source": "pipeda",
+      "locator": "section-10.1-8-real-risk-of-significant-harm-factors",
+      "text": "The factors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm to the individual include\n\n- (a) the sensitivity of the personal information involved in the breach;\n- (b) the probability that the personal information has been, is being or will be misused; and\n- (c) any other prescribed factor.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:clause-4.7.2-safeguards-proportionate-to-sensitivity",
+      "source": "pipeda",
+      "locator": "clause-4.7.2-safeguards-proportionate-to-sensitivity",
+      "text": "The nature of the safeguards will vary depending on the sensitivity of the information that has been collected, the amount, distribution, and format of the information, and the method of storage. More sensitive information should be safeguarded by a higher level of protection. The concept of sensitivity is discussed in Clause 4.3.4.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:clause-4.7.1-protection-against-loss-and-unauthorized-use",
+      "source": "pipeda",
+      "locator": "clause-4.7.1-protection-against-loss-and-unauthorized-use",
+      "text": "The security safeguards shall protect personal information against loss or theft, as well as unauthorized access, disclosure, copying, use, or modification. Organizations shall protect personal information regardless of the format in which it is held.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-rrosh-assessment-framework",
+      "source": "obligations",
+      "locator": "opc-guidance-rrosh-assessment-framework",
+      "text": "As an accountable organization, you should develop a framework for assessing the real risk of significant harm. This will ensure that all breaches are assessed consistently.\n\nThe factors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm to the individual include:\n\n- the sensitivity of the personal information involved in the breach; and\n- the probability that the personal information has been, is being, or will be, misused.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-reporting-threshold",
+      "source": "obligations",
+      "locator": "opc-guidance-reporting-threshold",
+      "text": "No. The law requires that you report any breach of security safeguards involving personal information under your control if it is reasonable in the circumstances to believe that the breach of security safeguards creates a real risk of significant harm (RROSH) to an individual.\n\nWhether a breach of security safeguards affects one person or a 1,000, it will still need to be reported if your assessment indicates there is a real risk of significant harm resulting from the breach.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-responsibility-and-control",
+      "source": "obligations",
+      "locator": "opc-guidance-responsibility-and-control",
+      "text": "The Act requires an organization to report a breach involving personal information under its control. Therefore, the obligation to report the breach rests with an organization in control of the personal information implicated in the breach.\n\nThe term control is not defined in the Act and is used in a number of provisions and contexts, which can lead to some ambiguity as to its meaning.\n\nQuestions about the issue of control may arise in particular where an organization (the \"principal organization\") has transferred personal information to a third party for processing and a breach occurs while the personal information is with the processor.\n\nIn this regard, we note that PIPEDA's accountability principle provides that an organization remains responsible for the personal information it has transferred to a third party for processing. In addition, we have heard from many stakeholders that requiring both the principal organization and the processor to report the breach would be largely inconsistent with existing business practices and raise various operational concerns.\n\nTherefore in this context, we find it reasonable to interpret the principal organization as having control of the personal information and therefore responsibility for breach reporting in respect of a breach that occurs with the third party processor.\n\nIn so doing, the principal organization will need to ensure there are sufficient contractual arrangements in place with the processor to address compliance with the breach provisions set out in PIPEDA. The same would be true for notification and record-keeping obligations.\n\nThat said, business relationships can be very complex and determining who has personal information \"under its control\" needs to be assessed on a case-by-case basis. This assessment can be informed by relevant contractual arrangements and commercial realities between organizations. Evolving business models and shifting roles may also impact the assessment. For instance, if an organization that is a processor uses or discloses the same personal information for other purposes, it is no longer simply processing the personal information on behalf of another organization and is thereby acting as an organization \"in control\" of the information.\n\nIn addition, an organization that processes personal information on behalf of another organization still has obligations under the Act in respect of the personal information in its possession or custody, as an organization that collects, uses or discloses personal information in the course of commercial activities.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-assessing-sensitivity",
+      "source": "obligations",
+      "locator": "opc-guidance-assessing-sensitivity",
+      "text": "PIPEDA does not define sensitivity. However, the concept of sensitivity of personal information is discussed in Principle 4.3.4 of PIPEDA.\n\nFollowing a breach, to determine sensitivity, it is therefore important to examine both what personal information has been breached and the circumstances.\n\nAlong with health and financial information, certain types of information will generally be considered sensitive because of the specific risks to individuals when said information is collected, used or disclosed. This would include information such as ethnic and racial origins, political opinions, genetic data, uniquely identifying biometric data, an individual's sex life or sexual orientation, and religious/philosophical beliefs.\n\nCertain information may on its face be clearly sensitive. Other information may not be.\n\nThe circumstances of the breach may make the information more or less sensitive. The potential harms that could accrue to an individual are also an important factor.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:section-3-contents-of-notification-to-affected-individual",
+      "source": "obligations",
+      "locator": "section-3-contents-of-notification-to-affected-individual",
+      "text": "A notification provided by an organization, in accordance with subsection 10.1(3) of the Act, to an affected individual with respect to a breach of security safeguards must contain\n\n- (a) a description of the circumstances of the breach;\n- (b) the day on which, or period during which, the breach occurred or, if neither is known, the approximate period;\n- (c) a description of the personal information that is the subject of the breach to the extent that the information is known;\n- (d) a description of the steps that the organization has taken to reduce the risk of harm that could result from the breach;\n- (e) a description of the steps that affected individuals could take to reduce the risk of harm that could result from the breach or to mitigate that harm; and\n- (f) contact information that the affected individual can use to obtain further information about the breach.",
+      "retrieved_at": null
+     }
+    ],
+    "composite_score": 0.7750231363636364,
+    "tier": "critical",
+    "model": "local:llama3.1:8b",
+    "prompt_version": "v2",
+    "run_id": "smoke-v2-0",
+    "flags": []
+   },
+   {
+    "finding": {
+     "finding_id": "F-0007",
+     "cve_id": "CVE-2023-44487",
+     "asset_id": "WEB-002",
+     "product": "nginx HTTP/2",
+     "version": "1.24.0",
+     "first_seen": null
+    },
+    "imported": {
+     "cvss_base_score": 7.5,
+     "cvss_vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+     "epss_score": 0.99999,
+     "epss_percentile": 0.99998,
+     "in_kev": true,
+     "kev_date_added": "2023-10-10",
+     "asset_criticality": 5
+    },
+    "factors": [
+     {
+      "factor": "privacy_exposure",
+      "value": "none",
+      "confidence": 1.0,
+      "rationale": "The asset holds only public data, and the vulnerability allows a denial of service, not exposure of personal information.",
+      "citations": [
+       "pipeda:section-10.1-7-definition-of-significant-harm",
+       "WEB-002:business_function"
+      ]
+     },
+     {
+      "factor": "regulatory_exposure",
+      "value": "none",
+      "confidence": 0.0,
+      "rationale": "The vulnerability does not involve personal information under the control of the organization, and the affected asset is a public marketing site with no accounts.",
+      "citations": [
+       "obligations:opc-guidance-responsibility-and-control"
+      ]
+     }
+    ],
+    "evidence": [
+     {
+      "evidence_id": "obligations:opc-guidance-definition-of-significant-harm",
+      "source": "obligations",
+      "locator": "opc-guidance-definition-of-significant-harm",
+      "text": "Significant harm includes bodily harm, humiliation, damage to reputation or relationships, loss of employment, business or professional opportunities, financial loss, identity theft, negative effects on the credit record and damage to or loss of property.\n\nFactors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm include the sensitivity of the personal information involved in the breach of security safeguards and the probability the personal information has been/is/will be misused.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:clause-4.7.1-protection-against-loss-and-unauthorized-use",
+      "source": "pipeda",
+      "locator": "clause-4.7.1-protection-against-loss-and-unauthorized-use",
+      "text": "The security safeguards shall protect personal information against loss or theft, as well as unauthorized access, disclosure, copying, use, or modification. Organizations shall protect personal information regardless of the format in which it is held.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:section-10.1-8-real-risk-of-significant-harm-factors",
+      "source": "pipeda",
+      "locator": "section-10.1-8-real-risk-of-significant-harm-factors",
+      "text": "The factors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm to the individual include\n\n- (a) the sensitivity of the personal information involved in the breach;\n- (b) the probability that the personal information has been, is being or will be misused; and\n- (c) any other prescribed factor.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-rrosh-assessment-framework",
+      "source": "obligations",
+      "locator": "opc-guidance-rrosh-assessment-framework",
+      "text": "As an accountable organization, you should develop a framework for assessing the real risk of significant harm. This will ensure that all breaches are assessed consistently.\n\nThe factors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm to the individual include:\n\n- the sensitivity of the personal information involved in the breach; and\n- the probability that the personal information has been, is being, or will be, misused.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:section-10.1-7-definition-of-significant-harm",
+      "source": "pipeda",
+      "locator": "section-10.1-7-definition-of-significant-harm",
+      "text": "For the purpose of this section, significant harm includes bodily harm, humiliation, damage to reputation or relationships, loss of employment, business or professional opportunities, financial loss, identity theft, negative effects on the credit record and damage to or loss of property.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:section-10.1-1-report-to-commissioner",
+      "source": "pipeda",
+      "locator": "section-10.1-1-report-to-commissioner",
+      "text": "An organization shall report to the Commissioner any breach of security safeguards involving personal information under its control if it is reasonable in the circumstances to believe that the breach creates a real risk of significant harm to an individual.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-responsibility-and-control",
+      "source": "obligations",
+      "locator": "opc-guidance-responsibility-and-control",
+      "text": "The Act requires an organization to report a breach involving personal information under its control. Therefore, the obligation to report the breach rests with an organization in control of the personal information implicated in the breach.\n\nThe term control is not defined in the Act and is used in a number of provisions and contexts, which can lead to some ambiguity as to its meaning.\n\nQuestions about the issue of control may arise in particular where an organization (the \"principal organization\") has transferred personal information to a third party for processing and a breach occurs while the personal information is with the processor.\n\nIn this regard, we note that PIPEDA's accountability principle provides that an organization remains responsible for the personal information it has transferred to a third party for processing. In addition, we have heard from many stakeholders that requiring both the principal organization and the processor to report the breach would be largely inconsistent with existing business practices and raise various operational concerns.\n\nTherefore in this context, we find it reasonable to interpret the principal organization as having control of the personal information and therefore responsibility for breach reporting in respect of a breach that occurs with the third party processor.\n\nIn so doing, the principal organization will need to ensure there are sufficient contractual arrangements in place with the processor to address compliance with the breach provisions set out in PIPEDA. The same would be true for notification and record-keeping obligations.\n\nThat said, business relationships can be very complex and determining who has personal information \"under its control\" needs to be assessed on a case-by-case basis. This assessment can be informed by relevant contractual arrangements and commercial realities between organizations. Evolving business models and shifting roles may also impact the assessment. For instance, if an organization that is a processor uses or discloses the same personal information for other purposes, it is no longer simply processing the personal information on behalf of another organization and is thereby acting as an organization \"in control\" of the information.\n\nIn addition, an organization that processes personal information on behalf of another organization still has obligations under the Act in respect of the personal information in its possession or custody, as an organization that collects, uses or discloses personal information in the course of commercial activities.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "nist_csf:pr.ir-01-technology-infrastructure-resilience",
+      "source": "nist_csf",
+      "locator": "pr.ir-01-technology-infrastructure-resilience",
+      "text": "Networks and environments are protected from unauthorized logical access and usage",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-reporting-threshold",
+      "source": "obligations",
+      "locator": "opc-guidance-reporting-threshold",
+      "text": "No. The law requires that you report any breach of security safeguards involving personal information under your control if it is reasonable in the circumstances to believe that the breach of security safeguards creates a real risk of significant harm (RROSH) to an individual.\n\nWhether a breach of security safeguards affects one person or a 1,000, it will still need to be reported if your assessment indicates there is a real risk of significant harm resulting from the breach.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:section-3-contents-of-notification-to-affected-individual",
+      "source": "obligations",
+      "locator": "section-3-contents-of-notification-to-affected-individual",
+      "text": "A notification provided by an organization, in accordance with subsection 10.1(3) of the Act, to an affected individual with respect to a breach of security safeguards must contain\n\n- (a) a description of the circumstances of the breach;\n- (b) the day on which, or period during which, the breach occurred or, if neither is known, the approximate period;\n- (c) a description of the personal information that is the subject of the breach to the extent that the information is known;\n- (d) a description of the steps that the organization has taken to reduce the risk of harm that could result from the breach;\n- (e) a description of the steps that affected individuals could take to reduce the risk of harm that could result from the breach or to mitigate that harm; and\n- (f) contact information that the affected individual can use to obtain further information about the breach.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-assessing-probability-of-misuse",
+      "source": "obligations",
+      "locator": "opc-guidance-assessing-probability-of-misuse",
+      "text": "Some questions you may wish to consider are:\n\n- What happened and how likely is it that someone would be harmed by the breach?\n- Who actually accessed or could have accessed the personal information?\n- How long has the personal information been exposed?\n- Is there evidence of malicious intent (e.g., theft, hacking)?\n- Were a number of pieces of personal information breached, thus raising the risk of misuse?\n- Is the breached information in the hands of an individual/entity that represents a reputation risk to the individual(s) in and of itself? (e.g. an ex-spouse or a boss depending on specific circumstances)\n- Was the information exposed to limited/known entities who have committed to destroy and not disclose the data?\n- Was the information exposed to individuals/entities who have a low likelihood of sharing the information in a way that would cause harm? (e.g. in the case of an accidental disclosure to unintended recipients)\n- Was the information exposed to individuals/entities who are unknown or to a large number of individuals, where certain individuals might use or share the information in a way that would cause harm?\n- Is the information known to be exposed to entities/individuals who are likely to attempt to cause harm with it (e.g. information thieves)?\n- Has harm materialized (demonstration of misuse)?\n- Was the information lost, inappropriately accessed or stolen?\n- Has the personal information been recovered?\n- Is the personal information adequately encrypted, anonymized or otherwise not easily accessible?",
+      "retrieved_at": null
+     }
+    ],
+    "composite_score": 0.6499955000000001,
+    "tier": "high",
+    "model": "local:llama3.1:8b",
+    "prompt_version": "v2",
+    "run_id": "smoke-v2-0",
+    "flags": [
+     "privacy_exposure:unsupported_citation"
+    ]
+   },
+   {
+    "finding": {
+     "finding_id": "F-0008",
+     "cve_id": "CVE-2022-40674",
+     "asset_id": "LAB-003",
+     "product": "expat",
+     "version": "2.4.8",
+     "first_seen": null
+    },
+    "imported": {
+     "cvss_base_score": 8.1,
+     "cvss_vector": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H",
+     "epss_score": 0.02401,
+     "epss_percentile": 0.84455,
+     "in_kev": false,
+     "kev_date_added": null,
+     "asset_criticality": 1
+    },
+    "factors": [
+     {
+      "factor": "privacy_exposure",
+      "value": "none",
+      "confidence": 1.0,
+      "rationale": "The asset holds only internal data, which is not sensitive personal information. The vulnerability allows for a use-after-free in the doContent function, but it does not reach any personal information.",
+      "citations": [
+       "pipeda:section-10.1-7-definition-of-significant-harm"
+      ]
+     },
+     {
+      "factor": "regulatory_exposure",
+      "value": "none",
+      "confidence": 1.0,
+      "rationale": "The asset is out of scope for the frameworks in the retrieved evidence, as it is a research sandbox with isolated network exposure and only handles internal data.",
+      "citations": [
+       "nist_csf:pr.aa-06-identity-management-authentication",
+       "obligations:opc-guidance-reporting-threshold"
+      ]
+     }
+    ],
+    "evidence": [
+     {
+      "evidence_id": "obligations:opc-guidance-definition-of-significant-harm",
+      "source": "obligations",
+      "locator": "opc-guidance-definition-of-significant-harm",
+      "text": "Significant harm includes bodily harm, humiliation, damage to reputation or relationships, loss of employment, business or professional opportunities, financial loss, identity theft, negative effects on the credit record and damage to or loss of property.\n\nFactors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm include the sensitivity of the personal information involved in the breach of security safeguards and the probability the personal information has been/is/will be misused.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:section-10.1-8-real-risk-of-significant-harm-factors",
+      "source": "pipeda",
+      "locator": "section-10.1-8-real-risk-of-significant-harm-factors",
+      "text": "The factors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm to the individual include\n\n- (a) the sensitivity of the personal information involved in the breach;\n- (b) the probability that the personal information has been, is being or will be misused; and\n- (c) any other prescribed factor.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-rrosh-assessment-framework",
+      "source": "obligations",
+      "locator": "opc-guidance-rrosh-assessment-framework",
+      "text": "As an accountable organization, you should develop a framework for assessing the real risk of significant harm. This will ensure that all breaches are assessed consistently.\n\nThe factors that are relevant to determining whether a breach of security safeguards creates a real risk of significant harm to the individual include:\n\n- the sensitivity of the personal information involved in the breach; and\n- the probability that the personal information has been, is being, or will be, misused.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:section-10.1-1-report-to-commissioner",
+      "source": "pipeda",
+      "locator": "section-10.1-1-report-to-commissioner",
+      "text": "An organization shall report to the Commissioner any breach of security safeguards involving personal information under its control if it is reasonable in the circumstances to believe that the breach creates a real risk of significant harm to an individual.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "pipeda:section-10.1-7-definition-of-significant-harm",
+      "source": "pipeda",
+      "locator": "section-10.1-7-definition-of-significant-harm",
+      "text": "For the purpose of this section, significant harm includes bodily harm, humiliation, damage to reputation or relationships, loss of employment, business or professional opportunities, financial loss, identity theft, negative effects on the credit record and damage to or loss of property.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-reporting-threshold",
+      "source": "obligations",
+      "locator": "opc-guidance-reporting-threshold",
+      "text": "No. The law requires that you report any breach of security safeguards involving personal information under your control if it is reasonable in the circumstances to believe that the breach of security safeguards creates a real risk of significant harm (RROSH) to an individual.\n\nWhether a breach of security safeguards affects one person or a 1,000, it will still need to be reported if your assessment indicates there is a real risk of significant harm resulting from the breach.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "nist_csf:pr.aa-06-identity-management-authentication",
+      "source": "nist_csf",
+      "locator": "pr.aa-06-identity-management-authentication",
+      "text": "Physical access to assets is managed, monitored, and enforced commensurate with risk",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "obligations:opc-guidance-responsibility-and-control",
+      "source": "obligations",
+      "locator": "opc-guidance-responsibility-and-control",
+      "text": "The Act requires an organization to report a breach involving personal information under its control. Therefore, the obligation to report the breach rests with an organization in control of the personal information implicated in the breach.\n\nThe term control is not defined in the Act and is used in a number of provisions and contexts, which can lead to some ambiguity as to its meaning.\n\nQuestions about the issue of control may arise in particular where an organization (the \"principal organization\") has transferred personal information to a third party for processing and a breach occurs while the personal information is with the processor.\n\nIn this regard, we note that PIPEDA's accountability principle provides that an organization remains responsible for the personal information it has transferred to a third party for processing. In addition, we have heard from many stakeholders that requiring both the principal organization and the processor to report the breach would be largely inconsistent with existing business practices and raise various operational concerns.\n\nTherefore in this context, we find it reasonable to interpret the principal organization as having control of the personal information and therefore responsibility for breach reporting in respect of a breach that occurs with the third party processor.\n\nIn so doing, the principal organization will need to ensure there are sufficient contractual arrangements in place with the processor to address compliance with the breach provisions set out in PIPEDA. The same would be true for notification and record-keeping obligations.\n\nThat said, business relationships can be very complex and determining who has personal information \"under its control\" needs to be assessed on a case-by-case basis. This assessment can be informed by relevant contractual arrangements and commercial realities between organizations. Evolving business models and shifting roles may also impact the assessment. For instance, if an organization that is a processor uses or discloses the same personal information for other purposes, it is no longer simply processing the personal information on behalf of another organization and is thereby acting as an organization \"in control\" of the information.\n\nIn addition, an organization that processes personal information on behalf of another organization still has obligations under the Act in respect of the personal information in its possession or custody, as an organization that collects, uses or discloses personal information in the course of commercial activities.",
+      "retrieved_at": null
+     },
+     {
+      "evidence_id": "nist_csf:pr.ps-01-platform-security",
+      "source": "nist_csf",
+      "locator": "pr.ps-01-platform-security",
+      "text": "Configuration management practices are established and applied",
+      "retrieved_at": null
+     }
+    ],
+    "composite_score": 0.006875590909090908,
+    "tier": "low",
+    "model": "local:llama3.1:8b",
+    "prompt_version": "v2",
+    "run_id": "smoke-v2-0",
+    "flags": []
+   }
+  ]
+ ]
+}
