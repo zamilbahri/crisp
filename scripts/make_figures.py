@@ -253,7 +253,8 @@ def fig_epss(first, pilot, out):
 def fig_consistency(runs, out):
     order = rank_by_system(runs[-1])
     fig, axes = plt.subplots(2, 1, figsize=(10, 5.6), sharex=True,
-                             gridspec_kw={"hspace": 0.35})
+                             gridspec_kw={"hspace": 0.55})
+    counts = {"privacy": Counter(), "regulatory": Counter()}
     for ax, factor in zip(axes, ("privacy", "regulatory")):
         name = f"{factor}_exposure"
         base = to_rgb(C[factor])
@@ -262,9 +263,21 @@ def fig_consistency(runs, out):
             by = {a.finding.finding_id: a for a in run}
             for i, fid in enumerate(order):
                 fv = by[fid].factor(name)
+                if fv:
+                    counts[factor][fv.value.value] += 1
                 color = ramp[fv.value.ordinal] if fv else "#ffffff"
                 ax.add_patch(plt.Rectangle((i, j), 1, 1, facecolor=color,
                                            edgecolor="white", linewidth=1.0))
+        # The figure is about the exception, so the exception is marked: every
+        # column where this factor's value is not the same in all runs.
+        for i, fid in enumerate(order):
+            vals = {next(a for a in run if a.finding.finding_id == fid).factor(name).value.value
+                    for run in runs}
+            if len(vals) > 1:
+                ax.add_patch(plt.Rectangle((i, 0), 1, len(runs), fill=False,
+                                           edgecolor=C["text"], linewidth=1.8, zorder=5))
+                ax.text(i + 0.5, -0.25, fid, ha="center", va="bottom", fontsize=10,
+                        color=C["text"], clip_on=False)
         ax.set_xlim(0, len(order))
         ax.set_ylim(len(runs), 0)
         ax.set_yticks([j + 0.5 for j in range(len(runs))])
@@ -273,8 +286,10 @@ def fig_consistency(runs, out):
         ax.tick_params(axis="both", length=0)
         for s in ax.spines.values():
             s.set_visible(False)
-        ax.legend(handles=[Patch(facecolor=ramp[k], label=LEVELS[k]) for k in range(4)],
-                  loc="upper left", bbox_to_anchor=(1.0, 1.05), fontsize=11)
+        ax.legend(handles=[Patch(facecolor=ramp[k], label=LEVELS[k]) for k in range(4)]
+                  + [Patch(facecolor="white", edgecolor=C["text"], linewidth=1.8,
+                           label="differs across runs")],
+                  loc="upper left", bbox_to_anchor=(1.0, 1.1), fontsize=11)
     axes[-1].set_xticks([])
     axes[-1].set_xlabel(f"Findings, in system rank order ({len(order)})")
     save(fig, out)
@@ -282,7 +297,9 @@ def fig_consistency(runs, out):
     return {"n": full.n_findings, "runs": len(runs),
             "identical": full.n_findings - len(full.unstable), "unstable": full.unstable,
             "identical_excl_run1": tail.n_findings - len(tail.unstable),
-            "sd": full.mean_score_sd, "flips": full.tier_flip_rate}
+            "sd": full.mean_score_sd, "flips": full.tier_flip_rate,
+            "counts": {k: dict(v) for k, v in counts.items()},
+            "n_ratings": len(order) * len(runs)}
 
 
 # --------------------------------------------------------------------------
@@ -343,29 +360,35 @@ def citation_breakdown(latest, version):
             "n_factors": rep.n_factors}
 
 
-def fig_citations(name, stats, out):
+def fig_citations(groups, out):
+    """groups: [(label, stats, colour)], oldest first. Grouped so a category
+    that went to zero reads as a change, not as an empty bar."""
     fig, ax = plt.subplots(figsize=(10, 5.6))
     y = list(range(len(CITE_CATS)))
-    vals = [stats["bad"].get(c, 0) for c in CITE_CATS]
-    colors = [C["baseline"] if c == CITE_CATS[2] else C["system"] for c in CITE_CATS]
-    ax.barh(y, vals, height=0.6, color=colors, edgecolor="white", linewidth=1.5)
-    for i, v in zip(y, vals):
-        ax.text(v + 0.06, i, str(v), va="center", fontsize=12, color=C["text2"])
+    h = 0.8 / len(groups)
+    for g, (label, stats, color) in enumerate(groups):
+        off = (g - (len(groups) - 1) / 2) * h
+        vals = [stats["bad"].get(c, 0) for c in CITE_CATS]
+        ax.barh([i + off for i in y], vals, height=h * 0.92, color=color,
+                edgecolor="white", linewidth=1.5)
+        for i, v in zip(y, vals):
+            ax.text(v + 0.06, i + off, str(v), va="center", fontsize=11, color=C["text2"])
     ax.set_yticks(y)
     ax.set_yticklabels(CITE_CATS)
     ax.invert_yaxis()
-    ax.set_xlabel(f"Unsupported citations in {name} (cited ID not in that query's evidence)")
-    ax.set_xlim(0, max(vals + [1]) + 1)
+    ax.set_xlabel("Unsupported citations (cited ID not in that query's evidence)")
+    vmax = max(max(st["bad"].values(), default=0) for _, st, _ in groups)
+    ax.set_xlim(0, vmax + 1.2)
     ax.xaxis.grid(True)
     ax.set_axisbelow(True)
     ax.xaxis.get_major_locator().set_params(integer=True)
-    echo = stats["bad"].get(CITE_CATS[2], 0)
-    genuine = stats["n_bad"] - echo
-    ax.legend(handles=[
-        Patch(facecolor=C["baseline"], label=f"Traced to the prompt's own example IDs: {echo}"),
-        Patch(facecolor=C["system"], label=f"Model errors: {genuine} of {stats['total']} citations "
-                                           f"({genuine / stats['total']:.1%})")],
-        loc="lower left", bbox_to_anchor=(0.0, 1.0))
+    handles = []
+    for label, st, color in groups:
+        echo = st["bad"].get(CITE_CATS[2], 0)
+        handles.append(Patch(facecolor=color, label=(
+            f"{label}: {st['n_bad']} of {st['total']} unsupported, "
+            f"{st['n_bad'] - echo} excluding copied examples")))
+    ax.legend(handles=handles, loc="lower left", bbox_to_anchor=(0.0, 1.0))
     save(fig, out)
 
 
@@ -408,6 +431,8 @@ def fig_models(a_name, a, b_name, b, out):
         ax.set_yticks([])
         ax.spines["left"].set_visible(False)
         ax.set_xlabel(title, fontsize=13)
+    fig.text(0.5, -0.06, "8-finding sample organization, one run per model, prompt v2. "
+             "Not the 52-finding pilot.", ha="center", fontsize=12, color=C["text2"])
     save(fig, out)
 
 
@@ -451,6 +476,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", default="outputs/pilot-v3.json")
     ap.add_argument("--sweep", default="outputs/pilot-v3-sweep.json")
+    ap.add_argument("--before", default="outputs/pilot-v2.json",
+                    help="earlier run for the grouped citation figure")
     ap.add_argument("--org", default="data/org/pilot_org.yaml")
     ap.add_argument("--first-sample", default="outputs/live-demo.json")
     ap.add_argument("--model-a", default="outputs/smoke-v2.json")
@@ -480,8 +507,11 @@ def main(argv=None) -> int:
     r2 = fig_score_composition(latest, cfg, out / "score_composition.png")
     r3 = fig_epss(first[-1], latest, out / "epss_saturation.png")
     r4 = fig_consistency(runs, out / "consistency.png")
+    before_runs, before_cfg = load_saved(ROOT / args.before)
+    cb = citation_breakdown(before_runs[-1], before_cfg.prompt_version)
     ca = citation_breakdown(latest, cfg.prompt_version)
-    fig_citations(Path(args.run).stem, ca, out / "citation_audit.png")
+    fig_citations([(Path(args.before).stem, cb, C["baseline"]),
+                   (Path(args.run).stem, ca, C["system"])], out / "citation_audit.png")
     sa, sb = model_stats(ma[-1]), model_stats(mb[-1])
     fig_models(ma[-1][0].model.rsplit(":", 1)[-1], sa, mb[-1][0].model.rsplit(":", 1)[-1], sb,
                out / "model_comparison.png")
@@ -492,13 +522,31 @@ def main(argv=None) -> int:
     par_rm = rank_movement(rank_by_epss_kev(latest), rank_by_system(par_rows), k=5)
     hits, n_np = privacy_without_personal_data(latest, assets)
     override = sorted(a.finding.finding_id for a in latest if hits_override(a))
-    write_md(out / "FIGURES.md", args, cfg, r1, r2, r3, r4, ca, sa, sb,
+    write_md(out / "FIGURES.md", args, cfg, r1, r2, r3, r4, cb, ca, sa, sb,
              ma[-1][0].model, mb[-1][0].model, sweep, par_rm, override, hits, n_np, assets,
              {a.finding.finding_id: a for a in latest})
     return 0
 
 
-def write_md(path, args, cfg, r1, r2, r3, r4, ca, sa, sb, ma, mb, sweep, par_rm,
+# Judgement recorded per asset after reading the inventory, not computed.
+# Kept beside the code that prints it so a reader sees which part is opinion.
+INVENTORY_REVIEW = {
+    "AD-001": (
+        "the inventory is inconsistent. Directory services and authentication "
+        "for all staff means staff names and employee identifiers, which are "
+        "personal information, and IDP-001, which also authenticates staff, is "
+        "classed personal with 52,000 records. The rating is defensible from the "
+        "business function, so the inventory is the weaker party. The recorded "
+        "rationales do not make that argument, though: they describe the internal "
+        "and confidential classes themselves as personal information."),
+    "VPN-001": (
+        "the same argument applies less directly (staff accounts on a remote "
+        "access gateway), and the rationales again call internal data sensitive "
+        "rather than reasoning from the function. Left unresolved."),
+}
+
+
+def write_md(path, args, cfg, r1, r2, r3, r4, cb, ca, sa, sb, ma, mb, sweep, par_rm,
              override, hits, n_np, assets, by):
     rows = {r["impact_share"]: r for r in sweep["rows"]}
     d, p = rows[0.35], rows[0.5]
@@ -525,6 +573,16 @@ def write_md(path, args, cfg, r1, r2, r3, r4, ca, sa, sb, ma, mb, sweep, par_rm,
     genuine = ca["n_bad"] - echo
     bad = "\n".join(f"  - {c}: {ca['bad'].get(c, 0)}" for c in CITE_CATS)
     hits_txt = ", ".join(f"{f} {a} {v}" for f, a, v in hits) or "none"
+    by_asset: dict[str, list[str]] = {}
+    for f, a, _ in hits:
+        by_asset.setdefault(a, []).append(f)
+    review = "\n".join(
+        f"- {a} ({assets[a].name}; business function \"{assets[a].business_function}\"; "
+        f"data classes {', '.join(d.value for d in assets[a].data_classes)}; "
+        f"{', '.join(fs)}): {INVENTORY_REVIEW.get(a, 'no review recorded.')}"
+        for a, fs in by_asset.items())
+    cc = r4["counts"]
+    bad_b = "\n".join(f"  - {c}: {cb['bad'].get(c, 0)}" for c in CITE_CATS)
 
     text = f"""# Figures
 
@@ -535,15 +593,21 @@ Generated by `scripts/make_figures.py` from committed data: `{args.run}`
 numbers below are computed by the script from the same data as the figure
 unless marked as quoted. Ranks are from the last run, as in `crisp report`.
 
-## A caveat that applies to figures 1 and 2
+## A caveat on figures 1 and 2: model and inventory disagree
 
-{len(hits)} of {n_np} privacy ratings on assets that hold no personal data are
-above `none`: {hits_txt}. Their rationales describe internal or confidential
-data as personal information. They cite real retrieved law, so the citation
-audit passes them; only the asset-record check catches them. {len(override_flagged)} of
-the {len(override)} findings that hit the KEV privacy override do so on one of
-these ratings ({', '.join(override_flagged) or 'none'}), so part of the top of
-the system ranking rests on ratings that contradict the asset record.
+The asset-record check flags {len(hits)} of {n_np} privacy ratings on assets
+classed without personal data as above `none`: {hits_txt}. These ratings cite
+real retrieved law, so only the check against the asset record surfaces them.
+Reading the inventory, the check surfaced a disagreement between model and
+inventory that, for AD-001, the inventory loses:
+
+{review}
+
+{len(override_flagged)} of the {len(override)} findings that hit the KEV privacy override do
+so on one of these ratings ({', '.join(override_flagged) or 'none'}). Neither the
+run nor the inventory was changed afterwards, and the fixture
+(`tests/fixtures/pilot-v3-sample.json`) keeps F-0004 and F-0031 as recorded:
+the inconsistency is more useful documented than removed.
 
 ## rank_movement.png
 
@@ -603,6 +667,13 @@ Factor value per finding (columns, system rank order) and run (rows).
   run 1 only. Mean score sd {r4['sd']:.4f}; tier flips {r4['flips']:.0%}.
 - Quoted from CLAUDE.md (those run files are not committed): pilot-v2 51/52
   including run 1, 52/52 across runs 2 to 5; pilot-v4 51/52 and 52/52.
+- Outlined columns are the findings whose value differs across runs.
+- Regulatory exposure never reaches `severe` in any run
+  ({cc['regulatory'].get('severe', 0)} of {r4['n_ratings']} ratings; significant
+  {cc['regulatory'].get('significant', 0)}, limited {cc['regulatory'].get('limited', 0)},
+  none {cc['regulatory'].get('none', 0)}). Privacy reaches it
+  {cc['privacy'].get('severe', 0)} times. The top regulatory level is unused, so
+  that scale has three working levels in this sample.
 - Inputs to run 1 were identical to runs 2 to 5 in all three pilots. A
   discarded warm-up call before run 1 (pilot-v4) did not remove the effect.
   The cause is unexplained.
@@ -613,31 +684,42 @@ of 52, for a reason not yet identified.
 
 ## citation_audit.png
 
-Unsupported citations in `{args.run}` by cause. A citation is unsupported when
-its ID is not in the evidence given for that query. Classified automatically,
-in this order: an ID that appears in the prompt as an example, then a real
-chunk not retrieved, then an asset-shaped ID, then a CVE-shaped ID, else
-fabricated or malformed.
+Unsupported citations by cause, `{args.before}` (prompt v2, facts not
+citable) beside `{args.run}`. A citation is unsupported when its ID is not in
+the evidence given for that query. Classified automatically, in this order:
+an ID that appears in that run's prompt as an example, then a real chunk not
+retrieved, then an asset-shaped ID, then a CVE-shaped ID, else fabricated or
+malformed.
 
-- {pct(ca['n_bad'], ca['total'])} unsupported.
+- {Path(args.before).stem}: {pct(cb['n_bad'], cb['total'])} unsupported.
+{bad_b}
+- {Path(args.run).stem}: {pct(ca['n_bad'], ca['total'])} unsupported.
 {bad}
-- {echo} of the {ca['n_bad']} are the prompt's own example IDs copied back. They
-  resolve to real chunks, so the copying was invisible until the examples
-  were traced. Model errors excluding those: {pct(genuine, ca['total'])}.
-- Supported: {ca['legal']} citations to legal or control text, {ca['fact']} to facts
-  (asset record, CVE description).
+- The asset-record and CVE categories go from {cb['bad'].get(CITE_CATS[0], 0)} and
+  {cb['bad'].get(CITE_CATS[1], 0)} to {ca['bad'].get(CITE_CATS[0], 0)} and
+  {ca['bad'].get(CITE_CATS[1], 0)}. That part is mechanical: those citations now
+  have real identifiers (`asset:<id>`, `nvd:<cve>`). No other change between
+  the two bars is attributable to the code: the runs also differ in EPSS feed
+  (31 of 52 scores) and in 19 factor values.
+- In {Path(args.run).stem}, {echo} of the {ca['n_bad']} are the prompt's own example
+  IDs copied back. Model errors excluding those: {pct(genuine, ca['total'])}.
+- Supported in {Path(args.run).stem}: {ca['legal']} citations to legal or control
+  text, {ca['fact']} to facts (asset record, CVE description).
 - Facts-only ratings (supported, no legal source): {pct(ca['facts_only'], ca['n_factors'])};
   above `none`: {ca['facts_only_above_none']}{' (so all are `none`)' if ca['facts_only'] and not ca['facts_only_above_none'] else ''}.
 
-Supports: of {ca['total']} citations, {genuine} ({genuine / ca['total']:.1%}) are model
-errors; {echo} more trace to the prompt's own examples. Read beside the
-facts-only rate, since making facts citable lowers the unsupported rate by
-construction.
+Supports: in {Path(args.run).stem}, {genuine} of {ca['total']} citations
+({genuine / ca['total']:.1%}) are model errors; {echo} more trace to the prompt's
+own examples. Read beside the facts-only rate, since making facts citable
+lowers the unsupported rate by construction.
 
 ## model_comparison.png
 
-`{args.model_a}` ({ma}) against `{args.model_b}` ({mb}) on the same 8 findings,
-prompt v2. One run each.
+`{args.model_a}` ({ma}) against `{args.model_b}` ({mb}). Sample: the
+8-finding sample organization, one run per model, prompt v2. The figure says
+so. Its 8b citation rate ({sa['citation_rate']:.1%}) is not comparable with the
+pilot's 2.3%: different findings, a single run, and the 2.3% excludes traced
+prompt echo.
 
 - Ungrounded factors: {sa['ungrounded']} vs {sb['ungrounded']} of {sa['n_factors_expected']}.
 - Schema failures: {sa['schema']} vs {sb['schema']}.
@@ -674,8 +756,9 @@ a finding, not tuned away.
 ## Inputs and their limits
 
 - pilot-v2 and pilot-v3 used different EPSS data: the cache expires after 24
-  hours, and 31 of 52 EPSS scores changed between them. Comparisons across
-  pilots mix that in. Within pilot-v3 the feed is fixed and snapshotted.
+  hours, and 31 of 52 EPSS scores changed between them. No pilot-v2 to
+  pilot-v3 difference is presented as caused by the code changes. Within
+  pilot-v3 the feed is fixed and snapshotted.
 - The first-sample and model-comparison runs are single runs on the 8-finding
   sample organization.
 """

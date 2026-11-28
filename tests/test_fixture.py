@@ -71,8 +71,12 @@ def test_copied_prompt_examples_are_traced(recorded):
 
 
 def test_privacy_without_personal_data_on_recorded_data(recorded):
-    """Both AD-001 ratings call internal and confidential data personal
-    information. They cite real law and pass the citation audit."""
+    """Both are AD-001, the domain controller. The inventory classes it
+    internal and confidential, but its business function is authentication
+    for all staff, which means staff names and identifiers. The check surfaces
+    a model/inventory disagreement that the inventory loses. The fixture keeps
+    both ratings as recorded: the inconsistency is more useful documented
+    than removed."""
     assets, _ = load_org(ROOT / "data" / "org" / "pilot_org.yaml")
     hits, n = privacy_without_personal_data(recorded[0][-1], assets)
     assert n == 4
