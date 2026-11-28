@@ -24,6 +24,43 @@ run nor the inventory was changed afterwards, and the fixture
 (`tests/fixtures/pilot-v3-sample.json`) keeps F-0004 and F-0031 as recorded:
 the inconsistency is more useful documented than removed.
 
+## The limitation nothing in the pipeline catches
+
+Citation failures fall into three categories. Only the first two are caught.
+
+1. The cited ID does not resolve to any corpus chunk. The audit catches it.
+2. The ID resolves, but was not in the evidence retrieved for that query.
+   The audit catches it.
+3. The ID resolves, was retrieved, and the text is real, but the statute does
+   not reach this entity and this type of data. Nothing in the pipeline
+   catches it.
+
+Worked example, AD-001 (staff directory and authentication). Its privacy
+ratings in this run cite:
+
+  - F-0004 privacy `significant`: `obligations:opc-guidance-definition-of-significant-harm`, `pipeda:section-10.1-8-real-risk-of-significant-harm-factors`
+  - F-0007 privacy `severe`: `pipeda:section-10.1-7-definition-of-significant-harm`
+  - F-0031 privacy `significant`: `pipeda:section-10.1-1-report-to-commissioner`
+
+and every one resolves and was retrieved, so the audit passes them all. As we understand it, PIPEDA covers employee personal
+information only at federally regulated organizations, and Ontario has no
+general private-sector employee privacy statute. If so, a PIPEDA
+breach-reporting citation about staff directory data at an Ontario health
+provider is likely inapplicable, even where the rating itself is defensible.
+This is an observed limitation of the method, not a legal opinion; it has not
+been reviewed by counsel.
+
+Why the existing control does not cover it: `in_scope_frameworks` narrows
+retrieval per organization, at framework granularity. Applicability varies by
+data subject within one organization: the same statute can reach patient
+records and not reach staff records held by the same provider. Future work:
+record data-subject categories on each asset (patients, staff, public) and
+narrow retrieval by framework and data subject together, so a provision that
+does not reach a category of person cannot be retrieved for it.
+
+VPN-001 is left unresolved: whether its privacy ratings are defensible at
+all is open, so the applicability question has not been reached for it.
+
 ## rank_movement.png
 
 Slope chart: each finding's rank under the EPSS + KEV baseline (left) and

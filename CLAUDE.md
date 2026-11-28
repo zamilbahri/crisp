@@ -67,7 +67,11 @@ Breaking one invalidates the research. Raise it rather than working around it.
    either factor may cite them, and only for its own finding.
 5. **Retrieval is narrowed to the org's `in_scope_frameworks`.** See
    `sources_for()`. An out-of-scope citation resolves to real text, so the audit
-   cannot catch it. Only scope can.
+   cannot catch it. Only scope can. Scope works at framework granularity, per
+   organization. It cannot express that a framework reaches some data subjects
+   in an organization and not others (patients but not staff, say). That gap
+   is the project's most important limitation; see the citation-failure
+   categories below.
 6. **Prompts are versioned, never edited in place.** Results reference the
    version that produced them. `regulatory_exposure_v1.md` still contains a dead
    `iso_27001:` example citation and is kept only as a record. Do not run v1 for
@@ -149,6 +153,25 @@ confident and normal while being wrong. None of them threw an exception.
 - The KEV and EPSS cache expires after 24 hours, so two pilots described as
   using the same feed did not: 31 of 52 EPSS scores changed between pilot-v2
   and pilot-v3. Found only by diffing the recorded imported signals.
+- **Citation failures come in three categories, and only two are caught.**
+  1. The ID does not resolve to any corpus chunk. The audit catches it.
+  2. The ID resolves but was not retrieved for that query. The audit catches
+     it.
+  3. The ID resolves, was retrieved, and the text is real, but the statute
+     does not reach this entity and this type of data. Nothing catches it.
+
+  Worked example, AD-001 (staff directory and authentication) in pilot-v3:
+  its three privacy ratings cite PIPEDA s. 10.1 breach provisions and OPC
+  significant-harm guidance, and every citation resolves and was retrieved.
+  As we understand it, PIPEDA covers employee personal information only at
+  federally regulated organizations, and Ontario has no general
+  private-sector employee privacy statute, so a PIPEDA breach-reporting
+  citation about staff directory data is likely inapplicable even where the
+  rating is defensible. Recorded as an observed limitation, not a legal
+  opinion; not reviewed by counsel. `in_scope_frameworks` was built for this
+  class of error but works per framework, while applicability varies by data
+  subject within one organization. VPN-001 is unresolved: whether its
+  ratings are defensible at all is open, so applicability was not reached.
 - The KEV privacy override comment said "internet-facing" while the code
   checked no exposure. The code was right (Zerologon on an internal domain
   controller should qualify); the comment was fixed.
@@ -421,7 +444,15 @@ Open decisions, not yet acted on:
 7. **Reference ranking.** Rubric written first, ranked blind to system output,
    single-rater limitation stated explicitly. This is the only way to say
    anything about whether the ranking is _right_ rather than merely different.
-8. **Embedding retriever vs keyword. Deprioritised.** `EmbeddingIndex` exists
+8. **Applicability by data subject (future work, the main limitation).**
+   Record data-subject categories on each asset (patients, staff, public) and
+   narrow retrieval by framework and data subject together, so a provision
+   that does not reach a category of person cannot be retrieved for it. This
+   is the only proposed control for the third citation-failure category, which
+   nothing currently catches. Needs a per-framework statement of which data
+   subjects it covers, written from the statute, ideally checked by someone
+   qualified.
+9. **Embedding retriever vs keyword. Deprioritised.** `EmbeddingIndex` exists
    and is untested. Its original motivation, 3 of 10 pilot-v2 bad citations as
    retrieval gaps, did not hold up: they were the prompt's example IDs echoed
    back, fixed by prompt v3. What remains is a weaker, honest motivation:

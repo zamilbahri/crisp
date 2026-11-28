@@ -546,6 +546,11 @@ INVENTORY_REVIEW = {
 }
 
 
+# The worked example for the applicability limitation. Chosen by reading the
+# inventory; the citations printed for it are computed from the run.
+APPLICABILITY_EXAMPLE = "AD-001"
+
+
 def write_md(path, args, cfg, r1, r2, r3, r4, cb, ca, sa, sb, ma, mb, sweep, par_rm,
              override, hits, n_np, assets, by):
     rows = {r["impact_share"]: r for r in sweep["rows"]}
@@ -582,6 +587,20 @@ def write_md(path, args, cfg, r1, r2, r3, r4, cb, ca, sa, sb, ma, mb, sweep, par
         f"{', '.join(fs)}): {INVENTORY_REVIEW.get(a, 'no review recorded.')}"
         for a, fs in by_asset.items())
     cc = r4["counts"]
+    ex = APPLICABILITY_EXAMPLE
+    ex_lines, ex_all_ok = [], True
+    for fid, a in by.items():
+        if a.finding.asset_id != ex or a.factor("privacy_exposure") is None:
+            continue
+        fv = a.factor("privacy_exposure")
+        ret = {e.evidence_id for e in a.evidence}
+        legal = [c for c in fv.citations if not c.startswith(("asset:", "nvd:"))]
+        ex_all_ok &= all(c in ret for c in fv.citations)
+        ex_lines.append(f"  - {fid} privacy `{fv.value.value}`: "
+                        + ", ".join(f"`{c}`" for c in legal))
+    ex_cites = "\n".join(ex_lines)
+    ex_status = ("every one resolves and was retrieved, so the audit passes them all"
+                 if ex_all_ok else "not all of them were retrieved; see the audit")
     bad_b = "\n".join(f"  - {c}: {cb['bad'].get(c, 0)}" for c in CITE_CATS)
 
     text = f"""# Figures
@@ -608,6 +627,41 @@ so on one of these ratings ({', '.join(override_flagged) or 'none'}). Neither th
 run nor the inventory was changed afterwards, and the fixture
 (`tests/fixtures/pilot-v3-sample.json`) keeps F-0004 and F-0031 as recorded:
 the inconsistency is more useful documented than removed.
+
+## The limitation nothing in the pipeline catches
+
+Citation failures fall into three categories. Only the first two are caught.
+
+1. The cited ID does not resolve to any corpus chunk. The audit catches it.
+2. The ID resolves, but was not in the evidence retrieved for that query.
+   The audit catches it.
+3. The ID resolves, was retrieved, and the text is real, but the statute does
+   not reach this entity and this type of data. Nothing in the pipeline
+   catches it.
+
+Worked example, {ex} (staff directory and authentication). Its privacy
+ratings in this run cite:
+
+{ex_cites}
+
+and {ex_status}. As we understand it, PIPEDA covers employee personal
+information only at federally regulated organizations, and Ontario has no
+general private-sector employee privacy statute. If so, a PIPEDA
+breach-reporting citation about staff directory data at an Ontario health
+provider is likely inapplicable, even where the rating itself is defensible.
+This is an observed limitation of the method, not a legal opinion; it has not
+been reviewed by counsel.
+
+Why the existing control does not cover it: `in_scope_frameworks` narrows
+retrieval per organization, at framework granularity. Applicability varies by
+data subject within one organization: the same statute can reach patient
+records and not reach staff records held by the same provider. Future work:
+record data-subject categories on each asset (patients, staff, public) and
+narrow retrieval by framework and data subject together, so a provision that
+does not reach a category of person cannot be retrieved for it.
+
+VPN-001 is left unresolved: whether its privacy ratings are defensible at
+all is open, so the applicability question has not been reached for it.
 
 ## rank_movement.png
 
