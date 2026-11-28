@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import sys
 import time
@@ -114,7 +115,8 @@ def one_run(org_path: Path, cfg: RunConfig, offline: bool, run_id: str) -> list[
     in_scope = org_scope(org_path)
     chunks = load_corpus()
     if not chunks:
-        print("[crisp] no corpus chunks found. See data/corpus/README.md", file=sys.stderr)
+        print(
+            "[crisp] no corpus chunks found. See data/corpus/README.md", file=sys.stderr)
     index = KeywordIndex(chunks)
     provider = get_provider("stub" if offline else cfg.model)
 
@@ -206,7 +208,11 @@ def print_report(runs: list[list[Assessment]], cfg: RunConfig, offline: bool) ->
 
     print("\n=== Explanation audit ===")
     rep = audit(latest)
-    print(f"  unsupported citations: {rep.unsupported_rate:.0%}   mean confidence: {rep.mean_confidence:.2f}")
+    print(f"  citations not retrieved: {rep.n_bad_citations}/{rep.n_citations} "
+          f"({rep.citation_rate:.0%})")
+    print(f"  ratings affected:        {len(rep.unsupported)}/{rep.n_factors} "
+          f"({rep.factor_rate:.0%})   findings affected: {rep.finding_rate:.0%}")
+    print(f"  mean confidence:         {rep.mean_confidence:.2f}")
     if rep.missing_factors:
         missing = Counter(f for _, f in rep.missing_factors)
         for factor, n in sorted(missing.items()):
@@ -222,7 +228,8 @@ def print_report(runs: list[list[Assessment]], cfg: RunConfig, offline: bool) ->
     else:
         print("  none")
 
-    print(f"\nmodel={latest[0].model}  prompt={cfg.prompt_version}  runs={len(runs)}")
+    print(
+        f"\nmodel={latest[0].model}  prompt={cfg.prompt_version}  runs={len(runs)}")
     if offline:
         print("Offline demo: imported signals and factor values are placeholders. Not results.")
 
@@ -230,10 +237,12 @@ def print_report(runs: list[list[Assessment]], cfg: RunConfig, offline: bool) ->
 def cmd_demo(args: argparse.Namespace) -> int:
     cfg = RunConfig(repeats=args.runs)
     org_path = Path(args.org)
-    runs = [one_run(org_path, cfg, offline=True, run_id=f"demo-{i}") for i in range(args.runs)]
+    runs = [one_run(org_path, cfg, offline=True,
+                    run_id=f"demo-{i}") for i in range(args.runs)]
     print_report(runs, cfg, offline=True)
     out = OUTPUTS / "demo_results.json"
-    out.write_text(json.dumps([json.loads(a.model_dump_json()) for a in runs[-1]], indent=1))
+    out.write_text(json.dumps(
+        [json.loads(a.model_dump_json()) for a in runs[-1]], indent=1))
     print(f"Wrote {out}")
     return 0
 
@@ -247,7 +256,8 @@ def cmd_fetch(args: argparse.Namespace) -> int:
     print(f"KEV entries: {len(kev)}")
     cves = sorted({f.cve_id for f in findings})
     epss = load_epss(cves, refresh=True)
-    print(f"EPSS scores fetched: {sum(1 for v in epss.values() if v)}/{len(cves)}")
+    print(
+        f"EPSS scores fetched: {sum(1 for v in epss.values() if v)}/{len(cves)}")
     if args.freeze:
         print(f"Snapshot written to {freeze_snapshot()}")
     return 0
@@ -265,6 +275,37 @@ def cmd_corpus_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_report(args: argparse.Namespace) -> int:
+    """Re-print the full report from a saved run, with no model and no network.
+
+    Evaluation code changes more often than experiments do. Without this, every
+    fix to a metric means re-running the model, which costs time and produces
+    different data, so a metric fix and a data change land together and neither
+    can be verified against the other. Reading the saved JSON keeps the
+    experiment fixed while the analysis moves.
+    """
+    blob = json.loads(Path(args.path).read_text(encoding="utf-8"))
+
+    if isinstance(blob, list):          # demo_results.json: one bare run
+        raw_runs, saved_cfg = [blob], {}
+    else:
+        raw_runs, saved_cfg = blob.get("runs", []), blob.get("config", {})
+    if not raw_runs:
+        print(f"[crisp] no runs found in {args.path}", file=sys.stderr)
+        return 1
+
+    fields = {f.name for f in dataclasses.fields(RunConfig)}
+    cfg = RunConfig(**{k: v for k, v in saved_cfg.items() if k in fields})
+
+    runs = [[Assessment.model_validate(a) for a in r] for r in raw_runs]
+    model = runs[-1][0].model if runs[-1] else "unknown"
+    print(f"[crisp] {Path(args.path).name}: {len(runs)} run(s) x "
+          f"{len(runs[-1])} findings, model={model}, prompt={cfg.prompt_version}",
+          file=sys.stderr)
+    print_report(runs, cfg, offline=model.startswith("stub"))
+    return 0
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     cfg = RunConfig(repeats=args.runs, prompt_version=args.prompt)
     began = time.monotonic()
@@ -272,9 +313,12 @@ def cmd_run(args: argparse.Namespace) -> int:
     runs = []
     for i in range(args.runs):
         if args.runs > 1:
-            print(f"[crisp] === run {i + 1} of {args.runs} ===", file=sys.stderr, flush=True)
-        runs.append(one_run(Path(args.org), cfg, offline=False, run_id=f"{args.name}-{i}"))
-    print(f"[crisp] done in {time.monotonic() - began:.0f}s", file=sys.stderr, flush=True)
+            print(
+                f"[crisp] === run {i + 1} of {args.runs} ===", file=sys.stderr, flush=True)
+        runs.append(one_run(Path(args.org), cfg,
+                    offline=False, run_id=f"{args.name}-{i}"))
+    print(f"[crisp] done in {time.monotonic() - began:.0f}s",
+          file=sys.stderr, flush=True)
     payload: dict[str, Any] = {
         "config": cfg.to_dict(),
         "runs": [[json.loads(a.model_dump_json()) for a in r] for r in runs],
@@ -291,20 +335,30 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="cmd", required=True)
     default_org = str(ORG / "sample_org.yaml")
 
-    p = sub.add_parser("demo", help="offline end-to-end run, no model or network needed")
+    p = sub.add_parser(
+        "demo", help="offline end-to-end run, no model or network needed")
     p.add_argument("--org", default=default_org)
     p.add_argument("--runs", type=int, default=1)
     p.set_defaults(func=cmd_demo)
 
     p = sub.add_parser("fetch", help="refresh KEV and EPSS into the cache")
     p.add_argument("--org", default=default_org)
-    p.add_argument("--freeze", action="store_true", help="snapshot the cache with today's date")
+    p.add_argument("--freeze", action="store_true",
+                   help="snapshot the cache with today's date")
     p.set_defaults(func=cmd_fetch)
 
-    p = sub.add_parser("corpus-report", help="chunk counts per regulatory source")
+    p = sub.add_parser(
+        "corpus-report", help="chunk counts per regulatory source")
     p.set_defaults(func=cmd_corpus_report)
 
-    p = sub.add_parser("run", help="the real pipeline: live data and a real model")
+    p = sub.add_parser(
+        "report", help="re-print the report from a saved run, no model needed")
+    p.add_argument(
+        "path", help="a JSON file written by `crisp run` or `crisp demo`")
+    p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser(
+        "run", help="the real pipeline: live data and a real model")
     p.add_argument("--org", default=default_org)
     p.add_argument("--runs", type=int, default=1)
     p.add_argument("--name", default="run")

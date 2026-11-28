@@ -50,8 +50,7 @@ def main() -> None:
                     help="only show factors whose rationale implies a stronger value")
     ap.add_argument("--unsupported", action="store_true",
                     help="only show factors citing evidence that was never retrieved")
-    ap.add_argument("--run", type=int, default=-1,
-                    help="which run to read (default: last)")
+    ap.add_argument("--run", type=int, default=-1, help="which run to read (default: last)")
     args = ap.parse_args()
 
     runs = load(args.path)
@@ -69,8 +68,7 @@ def main() -> None:
             hits = [p for p in SEVERE_LANGUAGE if p in rationale]
             implied_severe = bool(hits)
             assigned = f.get("value", "?")
-            flagged = implied_severe and ORDER.get(
-                assigned, 9) < ORDER["severe"]
+            flagged = implied_severe and ORDER.get(assigned, 9) < ORDER["severe"]
             cites = f.get("citations", [])
             missing = [c for c in cites if c not in retrieved]
             if args.mismatch and not flagged:
@@ -85,8 +83,7 @@ def main() -> None:
             mark = "  <-- rationale implies severe" if flagged else ""
             if flagged:
                 suspect += 1
-            print(
-                f"   {f.get('factor')}: {assigned}  (conf {f.get('confidence')}){mark}")
+            print(f"   {f.get('factor')}: {assigned}  (conf {f.get('confidence')}){mark}")
             print(f"     {f.get('rationale')}")
             if cites:
                 shown = ", ".join(f"{c} [NOT RETRIEVED]" if c in missing else c

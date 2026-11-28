@@ -215,10 +215,37 @@ class AuditReport:
     unsupported: list[tuple[str, str]]
     missing_factors: list[tuple[str, str]]
     mean_confidence: float
+    n_citations: int = 0
+    n_bad_citations: int = 0
+    n_factors: int = 0
+
+    @property
+    def citation_rate(self) -> float:
+        """Share of individual citations pointing at unretrieved evidence.
+
+        This is the headline validity figure: of everything the model cited,
+        how much cannot be checked.
+        """
+        return self.n_bad_citations / self.n_citations if self.n_citations else 0.0
+
+    @property
+    def factor_rate(self) -> float:
+        """Share of factor ratings carrying at least one bad citation."""
+        return len(self.unsupported) / self.n_factors if self.n_factors else 0.0
+
+    @property
+    def finding_rate(self) -> float:
+        """Share of findings with at least one bad citation on either factor."""
+        if not self.n:
+            return 0.0
+        return len({fid for fid, _ in self.unsupported}) / self.n
 
     @property
     def unsupported_rate(self) -> float:
-        return len(self.unsupported) / self.n if self.n else 0.0
+        """Deprecated. Divided factor-claims by findings, so it could exceed
+        100% and was reported under a citation-level label. Use citation_rate.
+        """
+        return self.factor_rate
 
 
 def audit(assessments: list[Assessment]) -> AuditReport:
@@ -229,9 +256,15 @@ def audit(assessments: list[Assessment]) -> AuditReport:
     never retrieved.
     """
     unsupported, missing, confidences = [], [], []
+    n_citations = n_bad = n_factors = 0
     for a in assessments:
+        retrieved = {e.evidence_id for e in a.evidence}
         for factor in a.unsupported_claims():
             unsupported.append((a.finding.finding_id, factor))
+        for fv in a.factors:
+            n_factors += 1
+            n_citations += len(fv.citations)
+            n_bad += sum(1 for c in fv.citations if c not in retrieved)
         for factor in ("privacy_exposure", "regulatory_exposure"):
             fv = a.factor(factor)
             if fv is None:
@@ -243,4 +276,8 @@ def audit(assessments: list[Assessment]) -> AuditReport:
         unsupported=unsupported,
         missing_factors=missing,
         mean_confidence=mean(confidences) if confidences else 0.0,
+        n_citations=n_citations,
+        n_bad_citations=n_bad,
+        n_factors=n_factors,
     )
+

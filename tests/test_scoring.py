@@ -131,3 +131,28 @@ def test_baseline_not_flagged_when_epss_is_spread():
     rows = [_mk(f"F-{i}", f"CVE-2021-{i:05d}", True, e)
             for i, e in enumerate([0.02, 0.21, 0.44, 0.67, 0.88, 0.97])]
     assert not baseline_health(rows).degenerate
+
+
+def test_audit_rates_are_dimensionally_distinct():
+    """unsupported_rate divided (finding, factor) pairs by findings, so it could
+    exceed 100% and was printed under a citation-level label. The pilot showed
+    19% that way against a true citation rate of 6%."""
+    from crisp.evaluation import audit
+    from crisp.models import Evidence, FactorValue
+
+    a = _mk("F-1", "CVE-2021-44228", True, 0.9)
+    a.evidence = [Evidence(evidence_id="pipeda:x", source="pipeda", locator="x", text="t")]
+    a.factors = [
+        FactorValue(factor="privacy_exposure", value="severe", confidence=1.0,
+                    rationale="The asset holds sensitive personal information and is reachable.",
+                    citations=["pipeda:x", "pipeda:missing"]),
+        FactorValue(factor="regulatory_exposure", value="none", confidence=1.0,
+                    rationale="No control in scope is defeated by this vulnerability.",
+                    citations=["pipeda:x"]),
+    ]
+    rep = audit([a])
+    assert rep.n_citations == 3
+    assert rep.n_bad_citations == 1
+    assert rep.citation_rate == 1 / 3      # one bad citation of three
+    assert rep.factor_rate == 1 / 2        # one of two ratings affected
+    assert rep.finding_rate == 1.0         # the single finding is affected
