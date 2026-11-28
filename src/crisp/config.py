@@ -80,7 +80,9 @@ class RunConfig:
 
     model: str = os.getenv("CRISP_MODEL", "local:llama3.1:8b")
     temperature: float = 0.0
-    prompt_version: str = "v2"
+    # v3: example citations are unresolvable placeholders. v2 showed real IDs,
+    # which the model copied and the audit could not catch.
+    prompt_version: str = "v3"
     retrieval_k: int = 6
     repeats: int = 1  # raise to 5+ for the consistency experiment
     seed: int = 0

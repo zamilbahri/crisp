@@ -12,6 +12,7 @@ import json
 import pytest
 
 from crisp.config import WEIGHT_PRESETS, RunConfig, with_weights
+from crisp.models import ExposureLevel
 from crisp.evaluation import weight_sweep
 from crisp.scoring import composite, rank_by_system, score_all
 from test_scoring import make
@@ -138,3 +139,23 @@ def test_report_warns_when_saved_scores_do_not_replay(tmp_path, capsys):
     main(["report", str(path)])
     assert "rescoring under the recorded config changes 1 scores" in capsys.readouterr().err
 
+
+def test_report_shows_consistency_with_and_without_run_1(tmp_path, capsys):
+    """Run 1 disagreed alone in both pilots. Both numbers are printed so the
+    first run is never dropped silently."""
+    from crisp.cli import main
+
+    cfg = RunConfig()
+    runs = []
+    for i in range(3):
+        rows = _rows()
+        if i == 0:
+            rows[3].factors[0].value = ExposureLevel.SEVERE
+        runs.append(score_all(rows, cfg))
+    path = tmp_path / "run.json"
+    path.write_text(json.dumps({"config": cfg.to_dict(), "runs": [
+        [json.loads(a.model_dump_json()) for a in r] for r in runs]}), encoding="utf-8")
+    main(["report", str(path)])
+    out = capsys.readouterr().out
+    assert "3 runs over 4 findings" in out and "1 unstable" in out
+    assert "excluding run 1: 2 runs over 4 findings" in out and "0 unstable" in out

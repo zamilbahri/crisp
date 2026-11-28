@@ -222,6 +222,9 @@ class AuditReport:
     n_factors: int = 0
     n_fact_citations: int = 0
     facts_only: list[tuple[str, str]] = field(default_factory=list)
+    # Facts-only ratings with a value above none: a legal conclusion with no
+    # legal source. Expected to be empty; anything here needs a human.
+    facts_only_above_none: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def facts_only_rate(self) -> float:
@@ -268,7 +271,7 @@ def audit(assessments: list[Assessment]) -> AuditReport:
     manual read of a sample. This only catches citations to evidence that was
     never retrieved.
     """
-    unsupported, missing, confidences, facts_only = [], [], [], []
+    unsupported, missing, confidences, facts_only, above_none = [], [], [], [], []
     n_citations = n_bad = n_factors = n_fact = 0
     for a in assessments:
         retrieved = {e.evidence_id for e in a.evidence}
@@ -283,6 +286,8 @@ def audit(assessments: list[Assessment]) -> AuditReport:
             n_fact += sum(is_fact)
             if all(is_fact):
                 facts_only.append((a.finding.finding_id, fv.factor))
+                if fv.value.ordinal > 0:
+                    above_none.append((a.finding.finding_id, fv.factor))
         for factor in ("privacy_exposure", "regulatory_exposure"):
             fv = a.factor(factor)
             if fv is None:
@@ -299,6 +304,7 @@ def audit(assessments: list[Assessment]) -> AuditReport:
         n_factors=n_factors,
         n_fact_citations=n_fact,
         facts_only=facts_only,
+        facts_only_above_none=above_none,
     )
 
 

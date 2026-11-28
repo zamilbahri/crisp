@@ -226,6 +226,11 @@ def print_report(runs: list[list[Assessment]], cfg: RunConfig, offline: bool) ->
     if len(runs) > 1:
         print("\n=== Consistency ===")
         print(consistency(runs).summary())
+        if len(runs) > 2:
+            # Both pilots before the warm-up call disagreed only in run 1, with
+            # identical inputs. Reporting both numbers keeps that visible
+            # instead of quietly dropping the first run.
+            print("  excluding run 1: " + consistency(runs[1:]).summary())
 
     print("\n=== Explanation audit ===")
     rep = audit(latest)
@@ -236,6 +241,8 @@ def print_report(runs: list[list[Assessment]], cfg: RunConfig, offline: bool) ->
     print(f"  facts-only ratings:      {len(rep.facts_only)}/{rep.n_factors} "
           f"({rep.facts_only_rate:.0%})   citations to facts: "
           f"{rep.n_fact_citations}/{rep.n_citations}")
+    print(f"  facts-only above none:   {len(rep.facts_only_above_none)}"
+          + (f"   NEEDS REVIEW: {rep.facts_only_above_none}" if rep.facts_only_above_none else ""))
     print(f"  mean confidence:         {rep.mean_confidence:.2f}")
     if rep.missing_factors:
         missing = Counter(f for _, f in rep.missing_factors)
@@ -401,10 +408,37 @@ def cmd_sweep(args: argparse.Namespace) -> int:
     return 0
 
 
+def warm_up(org_path: Path, cfg: RunConfig) -> None:
+    """One discarded extraction per factor before run 1.
+
+    In pilot-v2 and pilot-v3 every finding that disagreed across the five
+    runs disagreed in run 1 only; runs 2 to 5 were identical, and the inputs
+    (evidence text, imported signals) were identical in all five. The cause is
+    on the serving side, not in the pipeline. The output is thrown away and
+    never written to results. Whether this removes the effect is checked by
+    the "excluding run 1" consistency line, which should then match.
+    """
+    assets, findings = load_org(org_path)
+    if not findings:
+        return
+    finding = findings[0]
+    asset = assets[finding.asset_id]
+    index = KeywordIndex(load_corpus())
+    provider = get_provider(cfg.model)
+    desc = describe(finding, offline=False)
+    began = time.monotonic()
+    for factor in ("privacy_exposure", "regulatory_exposure"):
+        extract_factor(factor, finding, asset, desc, index, cfg, provider=provider,
+                       in_scope=org_scope(org_path))
+    print(f"[crisp] warm-up: 2 discarded calls on {finding.finding_id} "
+          f"({time.monotonic() - began:.1f}s), not recorded", file=sys.stderr, flush=True)
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     cfg = with_weights(RunConfig(repeats=args.runs, prompt_version=args.prompt), args.weights)
     began = time.monotonic()
     print(f"[crisp] {nvd_key_status()}", file=sys.stderr)
+    warm_up(Path(args.org), cfg)
     runs = []
     for i in range(args.runs):
         if args.runs > 1:

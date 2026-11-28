@@ -33,21 +33,22 @@ class Fixed:
 
     name = "stub:fixed"
 
-    def __init__(self, citations):
+    def __init__(self, citations, value="none"):
         self.citations = citations
+        self.value = value
 
     def complete(self, system, user, temperature):
         chunk = next(line[1:].split("]")[0] for line in user.splitlines()
                      if line.startswith("[") and not line.startswith(("[asset:", "[nvd:")))
         cites = [chunk if c == "{chunk}" else c for c in self.citations]
-        return json.dumps({"value": "none", "confidence": 0.8,
+        return json.dumps({"value": self.value, "confidence": 0.8,
                            "rationale": "The asset holds only public information.",
                            "citations": cites})
 
 
-def run(citations, cfg=None, in_scope=("pipeda", "nist_csf")):
+def run(citations, cfg=None, in_scope=("pipeda", "nist_csf"), value="none"):
     return extract_factor("privacy_exposure", FINDING, ASSET, DESC, INDEX,
-                          cfg or RunConfig(), provider=Fixed(citations),
+                          cfg or RunConfig(), provider=Fixed(citations, value),
                           in_scope=list(in_scope))
 
 
@@ -119,3 +120,29 @@ def test_empty_scope_retrieves_nothing():
                                "personal information safeguards", in_scope=["nist_csf"])
     assert hits == []
 
+
+def test_facts_only_above_none_is_flagged_and_counted():
+    """Facts-only on `none` is legitimate: the asset record can show no
+    personal data is held. Facts-only on `significant` or `severe` is a legal
+    conclusion with no legal source, and must never pass as an ordinary
+    facts-only rating."""
+    _, _, flags = run(["asset:WEB-2"], value="significant")
+    assert "privacy_exposure:facts_only_above_none" in flags
+
+    _, _, flags = run(["asset:WEB-2"], value="none")
+    assert "privacy_exposure:facts_only_above_none" not in flags
+
+    a = make("F-1", privacy="severe", regulatory="none")
+    a.evidence = [Evidence(evidence_id="asset:A-1", source="asset_inventory",
+                           locator="A-1", text="t")]
+    a.factors = [
+        FactorValue(factor="privacy_exposure", value="severe", confidence=0.9,
+                    rationale="Holds sensitive personal data at scale.",
+                    citations=["asset:A-1"]),
+        FactorValue(factor="regulatory_exposure", value="none", confidence=0.9,
+                    rationale="No personal data and no control in scope.",
+                    citations=["asset:A-1"]),
+    ]
+    rep = audit([a])
+    assert len(rep.facts_only) == 2
+    assert rep.facts_only_above_none == [("F-1", "privacy_exposure")]

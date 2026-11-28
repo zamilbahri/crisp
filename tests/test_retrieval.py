@@ -106,32 +106,52 @@ def test_notes_files_are_not_citable(tmp_path):
     assert ids == {"pipeda:principle-4.7-safeguards"}
 
 
-def test_regulatory_prompt_examples_cite_resolvable_ids():
-    """The prompt's output example teaches the model what a citation looks like.
-    If it shows an ID that no longer resolves, the model copies it and every
-    regulatory rating gets flagged as unsupported. ISO was dropped once; this
-    catches it happening again."""
+@pytest.mark.parametrize("factor", ["privacy_exposure", "regulatory_exposure"])
+def test_prompt_examples_cite_unresolvable_placeholders(factor):
+    """An example citation that resolves makes copying invisible to the audit.
+
+    The v2 prompts showed real corpus IDs as examples. The model copied them
+    into ratings whose retrieved evidence did not contain them, and where the
+    copied chunk happened to be retrieved the citation passed the audit while
+    being ungrounded for that query. pilot-v3 had 5 of 9 bad citations echo
+    the regulatory example; pilot-v2's three "retrieval gaps" were the same.
+
+    So the examples must keep the source:locator shape, to teach the format,
+    and must never resolve, so a copied example is always flagged. Checks every
+    source-prefixed token in the prompt, not just the JSON block: v2 also had a
+    real ID in the prose of rule 3a. Runs against the prompt version actually
+    in use, so a later version cannot regress quietly.
+    """
     import json
     import re
     from pathlib import Path
 
+    from crisp.config import RunConfig
     from crisp.corpus import load_corpus
-    from crisp.retrieval import FACTOR_SOURCES
+    from crisp.retrieval import FACTOR_SOURCES, SOURCE_FRAMEWORK
 
     real = {c.evidence_id for c in load_corpus()}
-    allowed = set(FACTOR_SOURCES["regulatory_exposure"])
-    text = (Path("prompts") / "regulatory_exposure_v2.md").read_text(encoding="utf-8")
+    allowed = set(FACTOR_SOURCES[factor])
+    version = RunConfig().prompt_version
+    text = (Path("prompts") / f"{factor}_{version}.md").read_text(encoding="utf-8")
 
-    cited = set()
+    example = set()
     for block in re.findall(r"\{.*?\}", text, re.S):
         try:
-            cited.update(json.loads(block).get("citations", []))
+            example.update(json.loads(block).get("citations", []))
         except (json.JSONDecodeError, AttributeError):
             continue
-    assert cited, "no example citations found in the prompt"
-    for c in cited:
-        assert c.split(":")[0] in allowed, f"{c} cites a source the factor may not use"
-        assert c in real, f"{c} does not resolve to a loaded chunk"
+    assert example, "no example citations found in the prompt"
+    for c in example:
+        source, _, locator = c.partition(":")
+        assert source in allowed, f"{c} shows a source the factor may not use"
+        assert locator.startswith("<") and locator.endswith(">"), f"{c} is not a placeholder"
+        assert c not in real
+
+    sources = "|".join(sorted(SOURCE_FRAMEWORK))
+    anywhere = re.findall(rf"\b(?:{sources}):[^\s\"'`,\]\)]+", text)
+    resolving = [c for c in anywhere if c in real]
+    assert not resolving, f"{version} prompt shows resolvable IDs: {resolving}"
 
 
 def test_out_of_scope_framework_is_not_retrievable():

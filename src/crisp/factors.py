@@ -385,6 +385,11 @@ def extract_factor(
             flags.append(f"{factor}:unsupported_citation")
         elif facts_only(value, evidence):
             flags.append(f"{factor}:facts_only_citation")
+            # Facts can show that no personal data is held, so facts-only on
+            # `none` is legitimate. Above `none` it is a legal conclusion with
+            # no legal source behind it, which is the case that matters.
+            if value.value.ordinal > 0:
+                flags.append(f"{factor}:facts_only_above_none")
         return value, evidence, flags
 
     return None, evidence, [f"{factor}:schema_failure:{last_error}"]
