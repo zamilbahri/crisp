@@ -75,7 +75,8 @@ Breaking one invalidates the research. Raise it rather than working around it.
    produced pilot-v3, which backs the presentation. v3 uses unresolvable
    placeholders such as `nist_csf:<subcategory-id-here>` and is a documented
    negative result (pilot-v4, see Current state). `RunConfig.prompt_version`
-   still defaults to v3; see open decisions.
+   defaults to v2. The placeholder test checks every version from v3 on by
+   name, not the default.
 7. **Temperature 0, seed fixed, every feed response cached.** Cached is not
    frozen: KEV and EPSS expire after 24 hours (`_read_cache(max_age_hours=24)`),
    so runs on different days silently use different feeds. 31 of 52 EPSS
@@ -134,12 +135,17 @@ confident and normal while being wrong. None of them threw an exception.
     model to replace the placeholders, which confounds it. Prefer the visible
     failure. `test_prompt_examples_cite_unresolvable_placeholders` checks the
     prompt version in use, prose included.
-- A privacy rating can contradict the asset record while citing real law.
-  The pilot ratings called `internal` and `confidential` data "personal
-  information" and cited PIPEDA breach sections, passing the citation audit.
-  `privacy_without_personal_data()` checks ratings against the record, live
-  as a flag and on replay via `crisp report --org`. Replayed: pilot-v2 5/23,
-  pilot-v3 6/23, pilot-v4 11/23.
+- A privacy rating can contradict the asset record while citing real law,
+  and the citation audit cannot see it. `privacy_without_personal_data()`
+  checks ratings against the record, live as a flag and on replay via
+  `crisp report --org`. Replayed: pilot-v2 5/23, pilot-v3 6/23, pilot-v4
+  11/23. A flag is a disagreement, not a verdict: on pilot-v3 it surfaced an
+  inconsistent inventory. AD-001's function is "authentication for all
+  staff" (staff names and identifiers) but it is classed internal and
+  confidential, while IDP-001, which also authenticates staff, is classed
+  personal. The inventory loses that one. The rationales still relabel the
+  data classes rather than reasoning from the function, and VPN-001 is a
+  weaker case left unresolved.
 - The KEV and EPSS cache expires after 24 hours, so two pilots described as
   using the same feed did not: 31 of 52 EPSS scores changed between pilot-v2
   and pilot-v3. Found only by diffing the recorded imported signals.
@@ -202,19 +208,20 @@ confident and normal while being wrong. None of them threw an exception.
     data/org/         sample_org.yaml (8 findings, test fixture)
                       pilot_org.yaml (18 assets, 52 findings, the real sample)
     data/corpus/      193 chunks: pipeda 72, obligations 15, nist_csf 106
-    tests/            77 tests, all offline. fixtures/pilot-v3-sample.json is
+    tests/            78 tests, all offline. fixtures/pilot-v3-sample.json is
                       real model output (9 findings x 5 runs, evidence text
                       clipped) so audit tests work on a clean clone.
     outputs/          ignored, except force-added pilot-v3.json and
-                      pilot-v3-sweep.json, plus live-demo.json, smoke-v2.json
-                      and smoke-3b.json behind figures 3 and 6
+                      pilot-v3-sweep.json, plus pilot-v2.json (figure 5),
+                      live-demo.json, smoke-v2.json and smoke-3b.json
+                      (figures 3 and 6)
     data/cache/       ignored, except force-added snapshot_20261127/, the feed
                       state pilot-v3 used (verified: EPSS matches all 52)
 
 ## Commands
 
     uv sync                                     installs dev tools too
-    uv run pytest -q                            77 tests, must stay green
+    uv run pytest -q                            78 tests, must stay green
     uv run crisp corpus-report                  chunk counts per source
     uv run crisp demo --runs 2                  offline, stub model, no network
     uv run crisp fetch --org <file> --freeze    refresh and snapshot the cache
@@ -285,11 +292,15 @@ sweep and feed snapshot are committed, and `figures/` is generated from them.
   withdrawn 1.1 control again; `pr.ds-01`, truncated; `id.sa-04-...`;
   `pr.ds-01-protection-against-malicious-code`). Excluding the traced echo,
   model citation errors are 4/173 (2.3%).
-- Privacy above `none` on assets with no personal data: 6/23, all AD-001 and
-  VPN-001, describing internal or confidential data as personal information.
-  4 of them are KEV findings and trigger the override, so 4 of the 11
-  override findings rest on ratings that contradict the asset record. Stated
-  in figures/FIGURES.md as a caveat on figures 1 and 2.
+- Privacy above `none` on assets classed without personal data: 6/23, on
+  AD-001 (3) and VPN-001 (3). 4 are KEV findings and trigger the override.
+  For AD-001 this is a model/inventory disagreement the inventory loses (see
+  the silent-failure entry); VPN-001 is unresolved. Neither the run, the
+  inventory nor the fixture was changed: the inconsistency is more useful
+  documented than removed. Stated in figures/FIGURES.md as a caveat on
+  figures 1 and 2.
+- Regulatory exposure never reaches `severe` (0 of 260 ratings); privacy does
+  35 times. The regulatory scale has three working levels in this sample.
 - The 12 facts-only ratings are all privacy `none` on assets with no personal
   data (DEV-001, LAB-003, one API-001). Facts-only on `none` is legitimate
   reasoning. Facts-only above `none` would be a legal conclusion with no legal
@@ -404,10 +415,6 @@ In order.
 
 Open decisions, not yet acted on:
 
-- `RunConfig.prompt_version` defaults to v3, the negative result. The next
-  plain `crisp run` would use it. Setting it back to v2 means the
-  unresolvable-placeholder test needs to target a named version instead of
-  the default.
 - Freeze the feed per run: record the snapshot a run used in its config, so
   the 24-hour expiry cannot change inputs between runs unnoticed.
 - The run-1 disagreement is unexplained and the warm-up did not fix it.
@@ -451,14 +458,19 @@ Regenerable from committed data, no model calls, deterministic.
    distinguished. Shows the saturation cluster near 1.0 and why the baseline
    could not order the first sample.
 4. `consistency.png` — heatmap, findings on one axis and the 5 runs on the
-   other, cell colour by factor value. One panel per factor. 51 of 52 identical
-   should be visually obvious.
-5. `citation_audit.png` — as built: pilot-v3's 9 unsupported citations by
-   cause, with "copied prompt example" (5) as its own category, so model
-   errors (4/173) are separable from the prompt's own examples.
+   other, cell colour by factor value. One panel per factor. As built, the
+   columns that differ across runs are outlined and labelled, since the
+   exception is what the figure is about.
+5. `citation_audit.png` — as built: unsupported citations by cause, grouped
+   pilot-v2 against pilot-v3, so the asset-record and CVE categories read as
+   going from 4 and 2 to 0. "Copied prompt example" is its own category (5 of
+   pilot-v3's 9), so model errors (4/173) are separable. Only the asset and
+   CVE change is attributable to code; the runs also differ in EPSS feed.
 6. `model_comparison.png` — grouped bars, 8b vs 3b: ungrounded factors, schema
    failures, unsupported citation rate, mean confidence. Different units, so
-   normalise or use small multiples.
+   small multiples. As built, labelled with its sample (8-finding sample org,
+   one run each), because its 7% would otherwise read against the pilot's
+   2.3%.
 7. `weight_sensitivity.png` — from `outputs/<run>-sweep.json`, the full sweep
    of impact share 0.00 to 1.00, not two points. Kendall tau against the
    baseline and non-KEV findings above the lowest KEV finding, per share, with
