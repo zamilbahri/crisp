@@ -108,6 +108,16 @@ class ImportedSignals(BaseModel):
 # --------------------------------------------------------------------------
 
 
+# Evidence sources that state facts about the finding rather than law or
+# controls: the asset inventory record and the NVD description. They are
+# appended to every prompt rather than retrieved, and either factor may cite
+# them. Citing them is legitimate, but a rating that cites only facts has no
+# legal grounding, so the audit counts those separately. Making facts citable
+# lowers the unsupported-citation rate by construction; the facts-only rate is
+# the guard against reading that drop as an improvement in grounding.
+FACT_SOURCES = ("asset_inventory", "nvd")
+
+
 class Evidence(BaseModel):
     """A retrieved passage. Every factor claim must point at one of these."""
 

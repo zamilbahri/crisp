@@ -54,7 +54,9 @@ class KeywordIndex:
         q = _tokens(query)
         hits: list[Hit] = []
         for i, chunk in enumerate(self.chunks):
-            if sources and chunk.source not in sources:
+            # `is not None`, not truthiness: an empty list means no source is in
+            # scope, and must return nothing rather than search everything.
+            if sources is not None and chunk.source not in sources:
                 continue
             score = 0.0
             for term in q:
@@ -93,7 +95,7 @@ class EmbeddingIndex:
     def search(self, query: str, k: int = 6, sources: list[str] | None = None) -> list[Hit]:
         q = self.model.encode([query], normalize_embeddings=True)[0]
         scored = [(float(q @ self.matrix[i]), c) for i, c in enumerate(self.chunks)]
-        if sources:
+        if sources is not None:
             scored = [(s, c) for s, c in scored if c.source in sources]
         scored.sort(key=lambda t: t[0], reverse=True)
         return [Hit(chunk=c, score=s) for s, c in scored[:k]]

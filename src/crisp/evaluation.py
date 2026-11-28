@@ -18,7 +18,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from statistics import mean, pstdev
 
-from .models import Assessment, Factor
+from .models import FACT_SOURCES, Assessment, Factor
 
 # --------------------------------------------------------------------------
 # 1. Rank movement
@@ -218,6 +218,17 @@ class AuditReport:
     n_citations: int = 0
     n_bad_citations: int = 0
     n_factors: int = 0
+    n_fact_citations: int = 0
+    facts_only: list[tuple[str, str]] = field(default_factory=list)
+
+    @property
+    def facts_only_rate(self) -> float:
+        """Share of ratings whose citations are all asset or CVE facts, with
+        no legal or control source. Supported, but not grounded in law. This
+        must be read next to citation_rate: making facts citable lowers the
+        unsupported rate by construction, and this is where that shows up.
+        """
+        return len(self.facts_only) / self.n_factors if self.n_factors else 0.0
 
     @property
     def citation_rate(self) -> float:
@@ -255,16 +266,21 @@ def audit(assessments: list[Assessment]) -> AuditReport:
     manual read of a sample. This only catches citations to evidence that was
     never retrieved.
     """
-    unsupported, missing, confidences = [], [], []
-    n_citations = n_bad = n_factors = 0
+    unsupported, missing, confidences, facts_only = [], [], [], []
+    n_citations = n_bad = n_factors = n_fact = 0
     for a in assessments:
         retrieved = {e.evidence_id for e in a.evidence}
+        source = {e.evidence_id: e.source for e in a.evidence}
         for factor in a.unsupported_claims():
             unsupported.append((a.finding.finding_id, factor))
         for fv in a.factors:
             n_factors += 1
             n_citations += len(fv.citations)
             n_bad += sum(1 for c in fv.citations if c not in retrieved)
+            is_fact = [source.get(c) in FACT_SOURCES for c in fv.citations]
+            n_fact += sum(is_fact)
+            if all(is_fact):
+                facts_only.append((a.finding.finding_id, fv.factor))
         for factor in ("privacy_exposure", "regulatory_exposure"):
             fv = a.factor(factor)
             if fv is None:
@@ -279,5 +295,7 @@ def audit(assessments: list[Assessment]) -> AuditReport:
         n_citations=n_citations,
         n_bad_citations=n_bad,
         n_factors=n_factors,
+        n_fact_citations=n_fact,
+        facts_only=facts_only,
     )
 

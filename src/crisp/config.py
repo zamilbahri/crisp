@@ -58,6 +58,9 @@ class RunConfig:
     # Asset criticality derivation. "network_exposure" is the pre-pilot-v3
     # method, kept so the earlier behaviour stays reproducible.
     criticality: str = "data"
+    # Append the asset record and the CVE description to the evidence block as
+    # citable facts (asset:<id>, nvd:<cve>). Changes what the model sees.
+    cite_facts: bool = True
 
     def __post_init__(self) -> None:
         if self.criticality not in CRITICALITY_METHODS:

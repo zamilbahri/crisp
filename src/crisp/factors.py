@@ -17,7 +17,7 @@ from typing import Protocol
 from pydantic import ValidationError
 
 from .config import PROMPTS, RunConfig
-from .models import Asset, Evidence, ExposureLevel, Factor, FactorValue, Finding
+from .models import FACT_SOURCES, Asset, Evidence, ExposureLevel, Factor, FactorValue, Finding
 from .retrieval import Hit, retrieve_for_factor
 
 JSON_BLOCK = re.compile(r"\{.*\}", re.S)
@@ -283,6 +283,38 @@ def format_evidence(hits: list[Hit]) -> tuple[str, list[Evidence]]:
     return "\n\n".join(lines), evidence
 
 
+def fact_evidence(finding: Finding, asset: Asset, cve_description: str) -> list[Evidence]:
+    """The asset record and the CVE description as citable evidence.
+
+    The model already reads both, and in pilot-v2 it cited them under made-up
+    identifiers (WEB-002:data_classes, a bare CVE id), which the audit counted
+    as unsupported. Giving them real identifiers makes those citations
+    checkable. Only this finding's asset and CVE are emitted, so citing a
+    different asset still fails the audit. These are never indexed, so they
+    cannot be retrieved for another finding.
+    """
+    classes = ", ".join(d.value for d in asset.data_classes) or "not classified"
+    count = f"{asset.record_count:,}" if asset.record_count is not None else "not recorded"
+    asset_text = (
+        f"{asset.name} ({asset.asset_id}). Business function: {asset.business_function}. "
+        f"Data classes: {classes}. Record count: {count}. "
+        f"Network exposure: {asset.network_exposure.value}."
+    )
+    return [
+        Evidence(evidence_id=f"asset:{asset.asset_id}", source="asset_inventory",
+                 locator=asset.asset_id, text=asset_text),
+        Evidence(evidence_id=f"nvd:{finding.cve_id}", source="nvd",
+                 locator=finding.cve_id, text=cve_description or finding.product),
+    ]
+
+
+def facts_only(value: FactorValue, evidence: list[Evidence]) -> bool:
+    """True when every citation resolves to a fact (asset or CVE) and none to
+    a legal or control source. Such a rating is supported but not grounded."""
+    source = {e.evidence_id: e.source for e in evidence}
+    return all(source.get(c) in FACT_SOURCES for c in value.citations)
+
+
 def _parse(raw: str) -> dict:
     match = JSON_BLOCK.search(raw)
     if not match:
@@ -321,6 +353,13 @@ def extract_factor(
         return None, [], [f"{factor}:no_evidence_retrieved"]
 
     evidence_block, evidence = format_evidence(hits)
+    if cfg.cite_facts:
+        facts = fact_evidence(finding, asset, cve_description)
+        evidence_block += "\n\n" + "\n\n".join(
+            f"[{e.evidence_id}] {'Asset inventory record' if e.source == 'asset_inventory' else 'NVD description'}\n{_clip(e.text)}"
+            for e in facts
+        )
+        evidence = evidence + facts
     system = load_prompt(factor, cfg.prompt_version)
     user = (
         f"## Vulnerability\n{finding.cve_id}: {cve_description}\n\n"
@@ -344,6 +383,8 @@ def extract_factor(
 
         if not value.supported_by(evidence):
             flags.append(f"{factor}:unsupported_citation")
+        elif facts_only(value, evidence):
+            flags.append(f"{factor}:facts_only_citation")
         return value, evidence, flags
 
     return None, evidence, [f"{factor}:schema_failure:{last_error}"]

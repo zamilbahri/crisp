@@ -220,6 +220,9 @@ def print_report(runs: list[list[Assessment]], cfg: RunConfig, offline: bool) ->
           f"({rep.citation_rate:.0%})")
     print(f"  ratings affected:        {len(rep.unsupported)}/{rep.n_factors} "
           f"({rep.factor_rate:.0%})   findings affected: {rep.finding_rate:.0%}")
+    print(f"  facts-only ratings:      {len(rep.facts_only)}/{rep.n_factors} "
+          f"({rep.facts_only_rate:.0%})   citations to facts: "
+          f"{rep.n_fact_citations}/{rep.n_citations}")
     print(f"  mean confidence:         {rep.mean_confidence:.2f}")
     if rep.missing_factors:
         missing = Counter(f for _, f in rep.missing_factors)
@@ -238,7 +241,7 @@ def print_report(runs: list[list[Assessment]], cfg: RunConfig, offline: bool) ->
 
     print(
         f"\nmodel={latest[0].model}  prompt={cfg.prompt_version}  runs={len(runs)}  "
-        f"criticality={cfg.criticality}")
+        f"criticality={cfg.criticality}  cite_facts={cfg.cite_facts}")
     if offline:
         print("Offline demo: imported signals and factor values are placeholders. Not results.")
 
