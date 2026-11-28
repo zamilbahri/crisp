@@ -5,6 +5,8 @@ plausible-looking chunks which have nothing to do with the question. That
 cannot be caught downstream, because the model will cite whatever it is given.
 """
 
+from pathlib import Path
+
 import pytest
 
 from crisp.corpus import load_corpus
@@ -106,8 +108,21 @@ def test_notes_files_are_not_citable(tmp_path):
     assert ids == {"pipeda:principle-4.7-safeguards"}
 
 
+# v1 and v2 are records of runs already made and show real, resolvable IDs.
+# Every later version must use placeholders. Collected from disk, so a new
+# version is checked without anyone remembering to add it here.
+PLACEHOLDER_VERSIONS = sorted(
+    {p.stem.rsplit("_", 1)[1] for p in Path("prompts").glob("*_v*.md")} - {"v1", "v2"})
+
+
+def test_placeholder_versions_exist():
+    """An empty list would make the test below pass by checking nothing."""
+    assert "v3" in PLACEHOLDER_VERSIONS
+
+
+@pytest.mark.parametrize("version", PLACEHOLDER_VERSIONS)
 @pytest.mark.parametrize("factor", ["privacy_exposure", "regulatory_exposure"])
-def test_prompt_examples_cite_unresolvable_placeholders(factor):
+def test_prompt_examples_cite_unresolvable_placeholders(factor, version):
     """An example citation that resolves makes copying invisible to the audit.
 
     The v2 prompts showed real corpus IDs as examples. The model copied them
@@ -119,20 +134,21 @@ def test_prompt_examples_cite_unresolvable_placeholders(factor):
     So the examples must keep the source:locator shape, to teach the format,
     and must never resolve, so a copied example is always flagged. Checks every
     source-prefixed token in the prompt, not just the JSON block: v2 also had a
-    real ID in the prose of rule 3a. Runs against the prompt version actually
-    in use, so a later version cannot regress quietly.
+    real ID in the prose of rule 3a. Runs against every version from v3 on,
+    so a later version cannot regress quietly.
+
+    Targets the named versions, not RunConfig's default: the default is v2,
+    whose examples resolve by design and are kept as a record.
     """
     import json
     import re
     from pathlib import Path
 
-    from crisp.config import RunConfig
     from crisp.corpus import load_corpus
     from crisp.retrieval import FACTOR_SOURCES, SOURCE_FRAMEWORK
 
     real = {c.evidence_id for c in load_corpus()}
     allowed = set(FACTOR_SOURCES[factor])
-    version = RunConfig().prompt_version
     text = (Path("prompts") / f"{factor}_{version}.md").read_text(encoding="utf-8")
 
     example = set()

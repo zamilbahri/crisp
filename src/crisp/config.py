@@ -80,9 +80,11 @@ class RunConfig:
 
     model: str = os.getenv("CRISP_MODEL", "local:llama3.1:8b")
     temperature: float = 0.0
-    # v3: example citations are unresolvable placeholders. v2 showed real IDs,
-    # which the model copied and the audit could not catch.
-    prompt_version: str = "v3"
+    # v2, not v3. v3 replaced v2's resolvable example IDs with placeholders:
+    # copying became visible, but rating quality fell (pilot-v4), and those
+    # errors pass the citation audit. v2's echo is visible to inspection and
+    # traced in the figures. v3 is kept as a documented negative result.
+    prompt_version: str = "v2"
     retrieval_k: int = 6
     repeats: int = 1  # raise to 5+ for the consistency experiment
     seed: int = 0
