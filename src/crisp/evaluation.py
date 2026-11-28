@@ -18,7 +18,9 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from statistics import mean, pstdev
 
+from .config import RunConfig, with_impact_share
 from .models import FACT_SOURCES, Assessment, Factor
+from .scoring import hits_override, rank_by_epss_kev, rank_by_system, score_all
 
 # --------------------------------------------------------------------------
 # 1. Rank movement
@@ -299,3 +301,60 @@ def audit(assessments: list[Assessment]) -> AuditReport:
         facts_only=facts_only,
     )
 
+
+# --------------------------------------------------------------------------
+# 4. Weight sensitivity
+# --------------------------------------------------------------------------
+
+TIERS = ("critical", "high", "medium", "low")
+
+
+def tier_counts(assessments: list[Assessment]) -> dict[str, int]:
+    c = Counter(a.tier for a in assessments)
+    return {t: c.get(t, 0) for t in TIERS}
+
+
+def lowest_kev_position(system: list[str], assessments: list[Assessment]) -> tuple[int, int]:
+    """(1-based rank of the lowest KEV finding, non-KEV findings ranked above
+    it). The second number is the direct test of whether the factors can
+    cross KEV status under a given weighting."""
+    kev = {a.finding.finding_id for a in assessments if a.imported.in_kev}
+    pos = {f: i + 1 for i, f in enumerate(system)}
+    if not kev:
+        return 0, 0
+    lowest = max(pos[f] for f in kev)
+    return lowest, sum(1 for f in system if f not in kev and pos[f] < lowest)
+
+
+def weight_sweep(
+    assessments: list[Assessment], cfg: RunConfig, shares: list[float], k: int = 5
+) -> list[dict]:
+    """Rescore one run's factor values across impact-block shares.
+
+    The factor values are held fixed: the model never sees the weights, so a
+    single model run scored many ways isolates the effect of the weights from
+    run-to-run model variation. Input assessments are not mutated.
+    """
+    baseline = rank_by_epss_kev(assessments)
+    n_override = sum(1 for a in assessments if hits_override(a))
+    rows = []
+    for share in shares:
+        scfg = with_impact_share(cfg, share)
+        scored = score_all([a.model_copy(deep=True) for a in assessments], scfg)
+        system = rank_by_system(scored)
+        rm = rank_movement(baseline, system, k=k)
+        lowest, crossed = lowest_kev_position(system, scored)
+        rows.append({
+            "impact_share": round(share, 4),
+            "weights": scfg.weights(),
+            "kendall_tau": rm.kendall_tau,
+            "top_k": k,
+            "top_k_entered": rm.entered,
+            "mean_abs_shift": rm.mean_abs_shift,
+            "lowest_kev_rank": lowest,
+            "non_kev_above_lowest_kev": crossed,
+            "n_override": n_override,
+            "tiers": tier_counts(scored),
+            "system_rank": system,
+        })
+    return rows

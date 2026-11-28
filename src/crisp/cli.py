@@ -19,14 +19,21 @@ from typing import Any
 
 import yaml
 
-from .config import ORG, OUTPUTS, RunConfig
+from .config import ORG, OUTPUTS, WEIGHT_PRESETS, RunConfig, with_weights
 from .corpus import coverage_report, load_corpus
-from .evaluation import audit, baseline_health, consistency, rank_movement
+from .evaluation import (audit, baseline_health, consistency, lowest_kev_position,
+                         rank_movement, tier_counts, weight_sweep)
 from .factors import extract_factor, get_provider
 from .models import Asset, Assessment, Finding, ImportedSignals
 from .retrieval import KeywordIndex
-from .scoring import (chaining_baseline, derive_criticality, rank_by_epss_kev,
+from .scoring import (chaining_baseline, derive_criticality, hits_override, rank_by_epss_kev,
                       rank_by_system, score_all)
+
+# Config fields added after pilot-v2. A saved run that predates a field was
+# produced with the old behaviour, so replay must assume that rather than the
+# current default, or the report would describe the run wrongly.
+LEGACY_CONFIG = {"cite_facts": False, "criticality": "network_exposure",
+                 "weight_preset": "default"}
 
 
 def nvd_key_status() -> str:
@@ -205,6 +212,12 @@ def print_report(runs: list[list[Assessment]], cfg: RunConfig, offline: bool) ->
         print("  Do not report the figures above as evidence of improvement.")
     else:
         print(f"  ({health.summary()})")
+    lowest, crossed = lowest_kev_position(system, latest)
+    n_override = sum(1 for a in latest if hits_override(a))
+    print(f"  lowest KEV finding at #{lowest}; non-KEV findings above it: {crossed}")
+    print(f"  KEV privacy override (critical under any weights): {n_override} findings")
+    tiers = tier_counts(latest)
+    print("  tiers: " + ", ".join(f"{t} {n}" for t, n in tiers.items()))
 
     print("\n=== Chaining decision tree baseline (arXiv:2506.01220) ===")
     for d in chaining_baseline(latest)[:5]:
@@ -239,9 +252,11 @@ def print_report(runs: list[list[Assessment]], cfg: RunConfig, offline: bool) ->
     else:
         print("  none")
 
+    w = cfg.weights()
     print(
         f"\nmodel={latest[0].model}  prompt={cfg.prompt_version}  runs={len(runs)}  "
         f"criticality={cfg.criticality}  cite_facts={cfg.cite_facts}")
+    print(f"weights={cfg.weight_preset}  " + " ".join(f"{k[2:]}={v:.3f}" for k, v in w.items()))
     if offline:
         print("Offline demo: imported signals and factor values are placeholders. Not results.")
 
@@ -296,30 +311,98 @@ def cmd_report(args: argparse.Namespace) -> int:
     can be verified against the other. Reading the saved JSON keeps the
     experiment fixed while the analysis moves.
     """
-    blob = json.loads(Path(args.path).read_text(encoding="utf-8"))
+    loaded = load_saved(Path(args.path))
+    if loaded is None:
+        return 1
+    runs, cfg = loaded
+    model = runs[-1][0].model if runs[-1] else "unknown"
+    print(f"[crisp] {Path(args.path).name}: {len(runs)} run(s) x "
+          f"{len(runs[-1])} findings, model={model}, prompt={cfg.prompt_version}",
+          file=sys.stderr)
 
+    # Rescoring under the recorded config must reproduce the saved scores. If
+    # it does not, scoring.py has changed since the run, and a replay would
+    # quietly report numbers the run never produced.
+    drift = replay_drift(runs, cfg)
+    if drift:
+        print(f"[crisp] WARNING: rescoring under the recorded config changes {drift} "
+              "scores. scoring.py has changed since this run.", file=sys.stderr)
+
+    if args.weights and args.weights != cfg.weight_preset:
+        recorded = cfg.weight_preset
+        cfg = with_weights(cfg, args.weights)
+        for r in runs:
+            score_all(r, cfg)
+        print(f"[crisp] RESCORED under weights '{args.weights}' (run recorded "
+              f"'{recorded}'). Factor values unchanged.", file=sys.stderr)
+    print_report(runs, cfg, offline=model.startswith("stub"))
+    return 0
+
+
+def load_saved(path: Path) -> tuple[list[list[Assessment]], RunConfig] | None:
+    blob = json.loads(path.read_text(encoding="utf-8"))
     if isinstance(blob, list):          # demo_results.json: one bare run
         raw_runs, saved_cfg = [blob], {}
     else:
         raw_runs, saved_cfg = blob.get("runs", []), blob.get("config", {})
     if not raw_runs:
-        print(f"[crisp] no runs found in {args.path}", file=sys.stderr)
-        return 1
-
+        print(f"[crisp] no runs found in {path}", file=sys.stderr)
+        return None
     fields = {f.name for f in dataclasses.fields(RunConfig)}
-    cfg = RunConfig(**{k: v for k, v in saved_cfg.items() if k in fields})
-
+    merged = {**LEGACY_CONFIG, **saved_cfg}
+    cfg = RunConfig(**{k: v for k, v in merged.items() if k in fields})
     runs = [[Assessment.model_validate(a) for a in r] for r in raw_runs]
-    model = runs[-1][0].model if runs[-1] else "unknown"
-    print(f"[crisp] {Path(args.path).name}: {len(runs)} run(s) x "
-          f"{len(runs[-1])} findings, model={model}, prompt={cfg.prompt_version}",
-          file=sys.stderr)
-    print_report(runs, cfg, offline=model.startswith("stub"))
+    return runs, cfg
+
+
+def replay_drift(runs: list[list[Assessment]], cfg: RunConfig, tol: float = 1e-9) -> int:
+    n = 0
+    for r in runs:
+        for a in r:
+            if a.composite_score is None:
+                continue
+            fresh = score_all([a.model_copy(deep=True)], cfg)[0]
+            if abs((fresh.composite_score or 0) - a.composite_score) > tol or fresh.tier != a.tier:
+                n += 1
+    return n
+
+
+SWEEP_SHARES = [round(i * 0.05, 2) for i in range(21)]
+
+
+def cmd_sweep(args: argparse.Namespace) -> int:
+    """Score one saved run across impact-block shares 0.00 to 1.00.
+
+    The full range rather than a chosen window, so there is no range to
+    defend. 0.35 is the default preset and 0.50 is parity. Uses the last run,
+    as the report does; factor values barely vary across runs (see the
+    consistency figures), and the weights never reach the model.
+    """
+    path = Path(args.path)
+    loaded = load_saved(path)
+    if loaded is None:
+        return 1
+    runs, cfg = loaded
+    rows = weight_sweep(runs[-1], cfg, SWEEP_SHARES, k=5)
+    print(f"{'share':>6} {'tau':>6} {'shift':>6} {'top5 in':>8} {'lowKEV':>7} "
+          f"{'nonKEV>':>8} {'override':>9}  tiers c/h/m/l")
+    for row in rows:
+        mark = {0.35: " default", 0.5: " parity"}.get(row["impact_share"], "")
+        t = row["tiers"]
+        print(f"{row['impact_share']:>6.2f} {row['kendall_tau']:>6.3f} "
+              f"{row['mean_abs_shift']:>6.1f} {len(row['top_k_entered']):>8} "
+              f"{row['lowest_kev_rank']:>7} {row['non_kev_above_lowest_kev']:>8} "
+              f"{row['n_override']:>9}  {t['critical']}/{t['high']}/{t['medium']}/{t['low']}{mark}")
+    out = path.with_name(f"{path.stem}-sweep.json")
+    out.write_text(json.dumps({"source": path.name, "config": cfg.to_dict(),
+                               "baseline_rank": rank_by_epss_kev(runs[-1]),
+                               "rows": rows}, indent=1), encoding="utf-8")
+    print(f"Wrote {out}")
     return 0
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    cfg = RunConfig(repeats=args.runs, prompt_version=args.prompt)
+    cfg = with_weights(RunConfig(repeats=args.runs, prompt_version=args.prompt), args.weights)
     began = time.monotonic()
     print(f"[crisp] {nvd_key_status()}", file=sys.stderr)
     runs = []
@@ -367,7 +450,14 @@ def main(argv: list[str] | None = None) -> int:
         "report", help="re-print the report from a saved run, no model needed")
     p.add_argument(
         "path", help="a JSON file written by `crisp run` or `crisp demo`")
+    p.add_argument("--weights", choices=sorted(WEIGHT_PRESETS), default=None,
+                   help="rescore the saved factor values under this preset")
     p.set_defaults(func=cmd_report)
+
+    p = sub.add_parser(
+        "sweep", help="rescore a saved run across weightings, no model needed")
+    p.add_argument("path", help="a JSON file written by `crisp run`")
+    p.set_defaults(func=cmd_sweep)
 
     p = sub.add_parser(
         "run", help="the real pipeline: live data and a real model")
@@ -376,6 +466,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--name", default="run")
     p.add_argument("--prompt", default=RunConfig().prompt_version,
                    help="prompt version, e.g. v1 or v2")
+    p.add_argument("--weights", choices=sorted(WEIGHT_PRESETS), default="default",
+                   help="weight preset; weights never reach the model, so prefer "
+                        "one run and `crisp report --weights` or `crisp sweep`")
     p.set_defaults(func=cmd_run)
 
     args = parser.parse_args(argv)

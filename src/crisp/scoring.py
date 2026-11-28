@@ -54,12 +54,21 @@ def composite(assessment: Assessment, cfg: RunConfig) -> tuple[float, str]:
     score *= (0.6 + 0.1 * s.asset_criticality) / 1.1
     score = min(score, 1.0)
 
-    # Hard override. Confirmed exploitation on an internet-facing asset holding
-    # personal data goes to the top regardless of the arithmetic.
-    if s.in_kev and privacy >= 2 / 3:
+    # Hard override. Confirmed exploitation (KEV) where the privacy factor is
+    # significant or severe goes to the top regardless of the arithmetic, on any
+    # network exposure: Zerologon on an internal domain controller qualifies.
+    # The floor and the tier do not depend on the weights, so these findings
+    # stay critical under every weighting. That dampens the measured effect of
+    # the weights. Their rank can still move: the floor is 0.75, not first place.
+    if hits_override(assessment):
         return max(score, 0.75), "critical"
 
     return score, _tier(score)
+
+
+def hits_override(assessment: Assessment) -> bool:
+    privacy = _norm(getattr(assessment.factor("privacy_exposure"), "value", None))
+    return assessment.imported.in_kev and privacy >= 2 / 3
 
 
 # --------------------------------------------------------------------------
