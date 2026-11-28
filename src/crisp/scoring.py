@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .config import RunConfig
-from .models import Assessment, ExposureLevel
+from .models import Asset, Assessment, DataClass, ExposureLevel, NetworkExposure
 
 TIER_CUTS = [(0.70, "critical"), (0.45, "high"), (0.20, "medium")]
 
@@ -60,6 +60,84 @@ def composite(assessment: Assessment, cfg: RunConfig) -> tuple[float, str]:
         return max(score, 0.75), "critical"
 
     return score, _tier(score)
+
+
+# --------------------------------------------------------------------------
+# Asset criticality (imported, never predicted)
+# --------------------------------------------------------------------------
+
+_DATA_POINTS = {
+    DataClass.PUBLIC: 0,
+    DataClass.INTERNAL: 0,
+    DataClass.CONFIDENTIAL: 1,
+    DataClass.PERSONAL: 2,
+    DataClass.SENSITIVE_PERSONAL: 3,
+}
+_EXPOSURE_POINTS = {
+    NetworkExposure.ISOLATED: 0,
+    NetworkExposure.INTERNAL: 1,
+    NetworkExposure.PARTNER: 1,
+    NetworkExposure.INTERNET: 2,
+}
+_LEGACY_EXPOSURE = {
+    NetworkExposure.INTERNET: 5,
+    NetworkExposure.PARTNER: 4,
+    NetworkExposure.INTERNAL: 3,
+    NetworkExposure.ISOLATED: 1,
+}
+# points 0..7 onto the 1..5 scale ImportedSignals accepts
+_BANDS = {0: 1, 1: 2, 2: 2, 3: 3, 4: 3, 5: 4, 6: 4, 7: 5}
+
+
+def derive_criticality(asset: Asset, method: str = "data") -> tuple[int, list[str]]:
+    """Asset criticality on 1..5 from the asset record alone. Returns
+    (criticality, flags).
+
+    method="data" sums three parts:
+      data sensitivity, highest class held: public/internal 0, confidential 1,
+        personal 2, sensitive_personal 3
+      volume: >=100k records 2, >=10k 1, else 0
+      reachability: internet 2, partner 1, internal 1, isolated 0
+    and maps the 0..7 total onto 1..5.
+
+    method="network_exposure" is the pre-pilot-v3 lookup, where criticality
+    was network exposure renamed and a public marketing site outranked the
+    clinical records database.
+
+    Known limitations, stated rather than patched:
+    - No notion of a control-plane asset. A domain controller holding only
+      internal and confidential data scores 2, though compromising it exposes
+      everything behind it. The KEV privacy override still catches the worst
+      cases (Zerologon on AD-001), but criticality itself understates it.
+    - Partial double count. The privacy factor already reads the data classes,
+      so data sensitivity enters the score twice: once via the model's rating
+      and once here. The multiplier spans only 0.64 to 1.0, which bounds this.
+    """
+    if method == "network_exposure":
+        return _LEGACY_EXPOSURE[asset.network_exposure], []
+    if method != "data":
+        raise ValueError(f"unknown criticality method '{method}'")
+
+    flags: list[str] = []
+    if not asset.data_classes:
+        # Unclassified is unknown, not public. Scored as the lowest band but
+        # surfaced so it is fixed in the org file rather than trusted.
+        flags.append("asset_criticality:data_classes_missing")
+    data = max((_DATA_POINTS[d] for d in asset.data_classes), default=0)
+
+    if asset.record_count is not None:
+        volume = 2 if asset.record_count >= 100_000 else 1 if asset.record_count >= 10_000 else 0
+    elif data >= 2:
+        # Holds personal data but the count is unknown. Reading None as zero
+        # would quietly drop a backup of sensitive records to the lowest
+        # volume, so take the middle band and flag it.
+        volume = 1
+        flags.append("asset_criticality:record_count_missing")
+    else:
+        volume = 0
+
+    points = data + volume + _EXPOSURE_POINTS[asset.network_exposure]
+    return _BANDS[points], flags
 
 
 def score_all(assessments: list[Assessment], cfg: RunConfig) -> list[Assessment]:

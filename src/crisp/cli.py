@@ -25,7 +25,8 @@ from .evaluation import audit, baseline_health, consistency, rank_movement
 from .factors import extract_factor, get_provider
 from .models import Asset, Assessment, Finding, ImportedSignals
 from .retrieval import KeywordIndex
-from .scoring import chaining_baseline, rank_by_epss_kev, rank_by_system, score_all
+from .scoring import (chaining_baseline, derive_criticality, rank_by_epss_kev,
+                      rank_by_system, score_all)
 
 
 def nvd_key_status() -> str:
@@ -60,15 +61,20 @@ def org_scope(path: Path) -> list[str]:
     return [str(f) for f in raw.get("in_scope_frameworks", [])]
 
 
-def imported_for(finding: Finding, asset: Asset, offline: bool) -> ImportedSignals:
-    """Build the imported signal block.
+def imported_for(
+    finding: Finding, asset: Asset, offline: bool, cfg: RunConfig
+) -> tuple[ImportedSignals, list[str]]:
+    """Build the imported signal block. Returns (signals, flags).
 
     Offline mode uses placeholder values so the pipeline is runnable without
     network access. Never report results from offline mode.
     """
-    criticality = {"internet": 5, "partner": 4, "internal": 3, "isolated": 1}[
-        asset.network_exposure.value
-    ]
+    criticality, flags = derive_criticality(asset, cfg.criticality)
+    signals = _signals(finding, offline, criticality)
+    return signals, flags
+
+
+def _signals(finding: Finding, offline: bool, criticality: int) -> ImportedSignals:
     if offline:
         stub = {
             "CVE-2021-44228": (10.0, 0.94, True),
@@ -139,12 +145,14 @@ def one_run(org_path: Path, cfg: RunConfig, offline: bool, run_id: str) -> list[
             print(f"[crisp]   {i}/{n} {finding.finding_id} {finding.cve_id} "
                   f"{finding.asset_id} ...", end="", file=sys.stderr, flush=True)
         desc = describe(finding, offline)
+        imported, crit_flags = imported_for(finding, asset, offline, cfg)
         assessment = Assessment(
             finding=finding,
-            imported=imported_for(finding, asset, offline),
+            imported=imported,
             model=provider.name,
             prompt_version=cfg.prompt_version,
             run_id=run_id,
+            flags=crit_flags,
         )
         for factor in ("privacy_exposure", "regulatory_exposure"):
             value, evidence, flags = extract_factor(
@@ -229,7 +237,8 @@ def print_report(runs: list[list[Assessment]], cfg: RunConfig, offline: bool) ->
         print("  none")
 
     print(
-        f"\nmodel={latest[0].model}  prompt={cfg.prompt_version}  runs={len(runs)}")
+        f"\nmodel={latest[0].model}  prompt={cfg.prompt_version}  runs={len(runs)}  "
+        f"criticality={cfg.criticality}")
     if offline:
         print("Offline demo: imported signals and factor values are placeholders. Not results.")
 

@@ -31,6 +31,11 @@ EPSS_API = "https://api.first.org/data/v1/epss"
 KEV_FEED = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
 
 
+# Methods for deriving asset criticality from the asset record. See
+# scoring.derive_criticality.
+CRITICALITY_METHODS = ("data", "network_exposure")
+
+
 @dataclass(frozen=True)
 class RunConfig:
     """Pinned settings for one experiment run.
@@ -50,6 +55,13 @@ class RunConfig:
     w_kev: float = 0.20
     w_privacy: float = 0.20
     w_regulatory: float = 0.15
+    # Asset criticality derivation. "network_exposure" is the pre-pilot-v3
+    # method, kept so the earlier behaviour stays reproducible.
+    criticality: str = "data"
+
+    def __post_init__(self) -> None:
+        if self.criticality not in CRITICALITY_METHODS:
+            raise ValueError(f"unknown criticality method '{self.criticality}'")
 
     def to_dict(self) -> dict:
         return asdict(self)
