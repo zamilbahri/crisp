@@ -12,9 +12,9 @@ __pycache__/
 .ruff_cache/
 
 # Fetched feed data and experiment output. Reproducible from `crisp fetch`,
-# and large. Frozen snapshots under data/cache/snapshot-* are the exception:
+# and large. Frozen snapshots under data/cache/snapshot_* are the exception:
 # a published result should be tied to the feed state that produced it, so
-# force-add the specific snapshot a paper cites.
+# force-add the specific snapshot a paper cites, and the run files behind it.
 data/cache/*
 !data/cache/.gitkeep
 data/index/*
@@ -26,3 +26,5 @@ outputs/*
 # what belongs in the repo; the multi-megabyte CPRT export does not.
 *.json
 !data/corpus/**/*.json
+# Small real fixture cut from a run by scripts/make_fixture.py.
+!tests/fixtures/*.json
