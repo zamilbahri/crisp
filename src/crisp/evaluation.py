@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from statistics import mean, pstdev
 
 from .config import RunConfig, with_impact_share
-from .models import FACT_SOURCES, Assessment, Factor
+from .models import FACT_SOURCES, Assessment, Asset, Factor, holds_personal_data
 from .scoring import hits_override, rank_by_epss_kev, rank_by_system, score_all
 
 # --------------------------------------------------------------------------
@@ -306,6 +306,30 @@ def audit(assessments: list[Assessment]) -> AuditReport:
         facts_only=facts_only,
         facts_only_above_none=above_none,
     )
+
+
+def privacy_without_personal_data(
+    assessments: list[Assessment], assets: dict[str, Asset]
+) -> tuple[list[tuple[str, str, str]], int]:
+    """Privacy ratings above `none` on assets that hold no personal or
+    sensitive_personal data. Returns ((finding, asset, value) list, number of
+    findings on such assets).
+
+    The citation audit cannot catch this: the rating cites real retrieved law
+    and passes. It contradicts the asset record instead, so it is checked
+    against the record. Takes the assets explicitly because a saved run does
+    not store them, which is what lets this replay over old runs.
+    """
+    hits, n = [], 0
+    for a in assessments:
+        asset = assets.get(a.finding.asset_id)
+        if asset is None or holds_personal_data(asset):
+            continue
+        n += 1
+        fv = a.factor("privacy_exposure")
+        if fv is not None and fv.value.ordinal > 0:
+            hits.append((a.finding.finding_id, asset.asset_id, fv.value.value))
+    return hits, n
 
 
 # --------------------------------------------------------------------------

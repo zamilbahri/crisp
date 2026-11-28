@@ -17,7 +17,8 @@ from typing import Protocol
 from pydantic import ValidationError
 
 from .config import PROMPTS, RunConfig
-from .models import FACT_SOURCES, Asset, Evidence, ExposureLevel, Factor, FactorValue, Finding
+from .models import (FACT_SOURCES, Asset, Evidence, ExposureLevel, Factor, FactorValue, Finding,
+                     holds_personal_data)
 from .retrieval import Hit, retrieve_for_factor
 
 JSON_BLOCK = re.compile(r"\{.*\}", re.S)
@@ -381,6 +382,13 @@ def extract_factor(
             user += f"\n\nYour previous reply was rejected: {last_error}. Return valid JSON only."
             continue
 
+        # Prompt rule 1: no personal data means `none`. A rating above that on
+        # such an asset can cite real, retrieved law and pass the citation
+        # audit, so it is checked against the asset record directly. pilot-v4
+        # showed this failure on 11 of 23 such findings.
+        if (factor == "privacy_exposure" and value.value.ordinal > 0
+                and not holds_personal_data(asset)):
+            flags.append(f"{factor}:above_none_without_personal_data")
         if not value.supported_by(evidence):
             flags.append(f"{factor}:unsupported_citation")
         elif facts_only(value, evidence):

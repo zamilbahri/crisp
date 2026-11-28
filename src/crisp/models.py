@@ -69,6 +69,13 @@ class Asset(BaseModel):
     notes: str = ""
 
 
+PERSONAL_CLASSES = frozenset({DataClass.PERSONAL, DataClass.SENSITIVE_PERSONAL})
+
+
+def holds_personal_data(asset: Asset) -> bool:
+    return bool(PERSONAL_CLASSES & set(asset.data_classes))
+
+
 class Finding(BaseModel):
     """A vulnerability observed on an asset."""
 

@@ -22,7 +22,8 @@ import yaml
 from .config import ORG, OUTPUTS, WEIGHT_PRESETS, RunConfig, with_weights
 from .corpus import coverage_report, load_corpus
 from .evaluation import (audit, baseline_health, consistency, lowest_kev_position,
-                         rank_movement, tier_counts, weight_sweep)
+                         privacy_without_personal_data, rank_movement, tier_counts,
+                         weight_sweep)
 from .factors import extract_factor, get_provider
 from .models import Asset, Assessment, Finding, ImportedSignals
 from .retrieval import KeywordIndex
@@ -185,7 +186,8 @@ def one_run(org_path: Path, cfg: RunConfig, offline: bool, run_id: str) -> list[
     return score_all(results, cfg)
 
 
-def print_report(runs: list[list[Assessment]], cfg: RunConfig, offline: bool) -> None:
+def print_report(runs: list[list[Assessment]], cfg: RunConfig, offline: bool,
+                 assets: dict[str, Asset] | None = None) -> None:
     """The console report. Shared by `demo` and `run` so a real run is never
     less informative than the offline stub."""
     latest = runs[-1]
@@ -244,6 +246,13 @@ def print_report(runs: list[list[Assessment]], cfg: RunConfig, offline: bool) ->
     print(f"  facts-only above none:   {len(rep.facts_only_above_none)}"
           + (f"   NEEDS REVIEW: {rep.facts_only_above_none}" if rep.facts_only_above_none else ""))
     print(f"  mean confidence:         {rep.mean_confidence:.2f}")
+    if assets is None:
+        # Said out loud: an absent check must not read as a passed one.
+        print("  privacy above none, no personal data: not checked (pass --org)")
+    else:
+        hits, n = privacy_without_personal_data(latest, assets)
+        print(f"  privacy above none, no personal data: {len(hits)}/{n}"
+              + (f"   NEEDS REVIEW: {[f'{f} {a} {v}' for f, a, v in hits]}" if hits else ""))
     if rep.missing_factors:
         missing = Counter(f for _, f in rep.missing_factors)
         for factor, n in sorted(missing.items()):
@@ -273,7 +282,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
     org_path = Path(args.org)
     runs = [one_run(org_path, cfg, offline=True,
                     run_id=f"demo-{i}") for i in range(args.runs)]
-    print_report(runs, cfg, offline=True)
+    print_report(runs, cfg, offline=True, assets=load_org(org_path)[0])
     out = OUTPUTS / "demo_results.json"
     out.write_text(json.dumps(
         [json.loads(a.model_dump_json()) for a in runs[-1]], indent=1))
@@ -342,7 +351,8 @@ def cmd_report(args: argparse.Namespace) -> int:
             score_all(r, cfg)
         print(f"[crisp] RESCORED under weights '{args.weights}' (run recorded "
               f"'{recorded}'). Factor values unchanged.", file=sys.stderr)
-    print_report(runs, cfg, offline=model.startswith("stub"))
+    assets = load_org(Path(args.org))[0] if args.org else None
+    print_report(runs, cfg, offline=model.startswith("stub"), assets=assets)
     return 0
 
 
@@ -454,7 +464,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     }
     out = OUTPUTS / f"{args.name}.json"
     out.write_text(json.dumps(payload, indent=1))
-    print_report(runs, cfg, offline=False)
+    print_report(runs, cfg, offline=False, assets=load_org(Path(args.org))[0])
     print(f"Wrote {out}")
     return 0
 
@@ -486,6 +496,8 @@ def main(argv: list[str] | None = None) -> int:
         "path", help="a JSON file written by `crisp run` or `crisp demo`")
     p.add_argument("--weights", choices=sorted(WEIGHT_PRESETS), default=None,
                    help="rescore the saved factor values under this preset")
+    p.add_argument("--org", default=None,
+                   help="org file the run used; enables checks against the asset record")
     p.set_defaults(func=cmd_report)
 
     p = sub.add_parser(
