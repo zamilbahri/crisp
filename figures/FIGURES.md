@@ -24,7 +24,7 @@ run nor the inventory was changed afterwards, and the fixture
 (`tests/fixtures/pilot-v3-sample.json`) keeps F-0004 and F-0031 as recorded:
 the inconsistency is more useful documented than removed.
 
-## The limitation nothing in the pipeline catches
+## The limitation nothing in the pipeline catches: the method cannot tell whether a statute applies
 
 Citation failures fall into three categories. Only the first two are caught.
 
@@ -32,34 +32,110 @@ Citation failures fall into three categories. Only the first two are caught.
 2. The ID resolves, but was not in the evidence retrieved for that query.
    The audit catches it.
 3. The ID resolves, was retrieved, and the text is real, but the statute does
-   not reach this entity and this type of data. Nothing in the pipeline
-   catches it.
+   not apply to this organization or this data subject. Nothing in the
+   pipeline catches it.
 
-Worked example, AD-001 (staff directory and authentication). Its privacy
-ratings in this run cite:
+Category 3 has two distinct levels. Both rest on the rater's reading of the
+statutes, which has not been legally reviewed. The finding is about the
+method, that it cannot tell whether a statute applies; it is not a conclusion
+about PIPEDA.
+
+**(a) Framework level.** The pilot organization's `in_scope_frameworks`
+includes PIPEDA. On the rater's reading of SOR/2005-399, PIPEDA is
+inapplicable to an Ontario health information custodian for every finding in
+this sample; the rubric reasons from PHIPA instead. Nothing validates that
+field against jurisdiction or sector, so the entry propagated into every
+privacy rating: all 260 in this run file (5 runs) were retrieved from a
+privacy corpus that is entirely PIPEDA or PIPEDA-derived (the Act, the
+SOR/2018-64 breach regulations, OPC guidance). 200 of them cite that corpus,
+and all of those 200 pass the audit; the other 60 cite only the asset
+record or CVE description.
+
+Worked example of (a), AD-001 (staff directory and authentication). Its privacy
+ratings in the last run cite:
 
   - F-0004 privacy `significant`: `obligations:opc-guidance-definition-of-significant-harm`, `pipeda:section-10.1-8-real-risk-of-significant-harm-factors`
   - F-0007 privacy `severe`: `pipeda:section-10.1-7-definition-of-significant-harm`
   - F-0031 privacy `significant`: `pipeda:section-10.1-1-report-to-commissioner`
 
-and every one resolves and was retrieved, so the audit passes them all. As we understand it, PIPEDA covers employee personal
-information only at federally regulated organizations, and Ontario has no
-general private-sector employee privacy statute. If so, a PIPEDA
-breach-reporting citation about staff directory data at an Ontario health
-provider is likely inapplicable, even where the rating itself is defensible.
-This is an observed limitation of the method, not a legal opinion; it has not
-been reviewed by counsel.
+and every one resolves and was retrieved, so the audit passes them all. Under the reading above these citations fail at the
+framework level, before any question of whose data it is.
 
-Why the existing control does not cover it: `in_scope_frameworks` narrows
-retrieval per organization, at framework granularity. Applicability varies by
-data subject within one organization: the same statute can reach patient
-records and not reach staff records held by the same provider. Future work:
-record data-subject categories on each asset (patients, staff, public) and
-narrow retrieval by framework and data subject together, so a provision that
-does not reach a category of person cannot be retrieved for it.
+**(b) Data-subject level.** Even with the framework set correct,
+applicability can vary by data subject within one organization: one statute
+can reach patient records and not staff records held by the same custodian.
+`in_scope_frameworks` narrows retrieval per framework, so it cannot express
+that, and this level stays uncatchable after (a) is fixed. There is no worked
+example yet. AD-001 belongs to (a); (b) needs a case where the framework is
+correctly in scope and the data subject falls outside it.
+
+Future work: for (a), validate `in_scope_frameworks` against the
+organization's jurisdiction and sector, and add the operative statute to the
+corpus; for (b), record data-subject categories on each asset and narrow
+retrieval by framework and data subject together.
 
 VPN-001 is left unresolved: whether its privacy ratings are defensible at
-all is open, so the applicability question has not been reached for it.
+all is open.
+
+## Reference ranking (no figure)
+
+A hand ranking, `data/reference/ranking.csv`, compared with four orderings of
+the same findings from the last run of `outputs/pilot-v3.json`.
+
+- Ranked blind against `docs/reference-worksheet.md`, which carries no score,
+  tier, rank, factor value, rationale, citation or flag. The rubric
+  (`docs/reference-rubric.md`) was committed before the worksheet was
+  generated.
+- Single rater, who is also the system's author and had seen the pilot-v3
+  figures before ranking. No second rater, no agreement statistic between
+  raters.
+- 20 findings: the union of the system's and the EPSS + KEV baseline's top
+  20 under the default weights. The two top 20s were the same set, so only
+  the order within it is tested, not which findings each method selects.
+- 18 of the 20 are in KEV and 14 have EPSS >= 0.99, so the baseline's order
+  inside this set is mostly small EPSS differences.
+- The rubric reasons from PHIPA; the system's corpus contains PIPEDA.
+
+| Ordering | Kendall tau | tau-b, rater's ties | Top 5 | Top 10 |
+|---|---|---|---|---|
+| EPSS+KEV baseline | 0.189 | 0.225 | 4/5 | 6/10 |
+| criticality only | 0.389 | 0.411 | 3/5 | 9/10 |
+| system default | 0.537 | 0.521 | 3/5 | 9/10 |
+| system parity | 0.505 | 0.488 | 2/5 | 9/10 |
+
+"Criticality only" is impact share 0.00: EPSS and KEV times the data-derived
+criticality multiplier, with no LLM factor in the score.
+
+Pairwise differences, with leave-one-finding-out jackknife SEs:
+
+| Difference | tau | Jackknife SE |
+|---|---|---|
+| criticality only minus EPSS+KEV baseline | +0.200 | 0.180 |
+| system default minus EPSS+KEV baseline | +0.347 | 0.236 |
+| system parity minus EPSS+KEV baseline | +0.316 | 0.237 |
+| system default minus criticality only | +0.147 | 0.109 |
+| system parity minus criticality only | +0.116 | 0.116 |
+| system parity minus system default | -0.032 | 0.028 |
+
+- The increment the LLM factors add over criticality alone, at the default
+  weights, is +0.147 (jackknife SE 0.109). The null-independence SE of a
+  single tau at n=20 is not the SE of a difference between two dependent
+  taus and must not be used to judge it.
+- Agreement across impact shares (tau against the reference, not rank
+  movement against the baseline): 0.389 at 0.00, 0.463 at 0.05, 0.516 at 0.10, 0.547 at 0.15; from 0.15 to 1.00 it sits
+  between 0.495 and 0.568. The impact term behaves as a switch rather than a
+  dial. This is a separate measurement from the weight sweep in
+  weight_sensitivity.png, which measured rank movement against the baseline,
+  and it is not presented as confirming that one.
+- The rubric reasoned from PHIPA and the system from PIPEDA, and they still
+  agreed at tau 0.537. Together with regulatory exposure never reaching
+  `severe` in 260 ratings, this suggests the scored factors do coarse work and the
+  ordering is robust to the statute being wrong.
+
+Supports: an ordering that uses asset information agrees more with a blind
+hand ranking than EPSS + KEV does (0.189 to 0.537); most of that
+comes from the data-derived criticality (0.389), and the LLM factors add
++0.147 on top.
 
 ## rank_movement.png
 

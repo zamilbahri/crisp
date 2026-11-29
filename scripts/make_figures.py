@@ -29,11 +29,11 @@ import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.colors import to_rgb  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 
-from crisp.cli import load_saved  # noqa: E402
+from crisp.cli import load_reference, load_saved  # noqa: E402
 from crisp.config import PROMPTS, RunConfig, with_weights  # noqa: E402
 from crisp.corpus import load_corpus  # noqa: E402
 from crisp.evaluation import (audit, consistency, privacy_without_personal_data,  # noqa: E402
-                             rank_movement)
+                             rank_movement, reference_agreement, reference_orderings)
 from crisp.models import FACT_SOURCES, Assessment, holds_personal_data  # noqa: E402
 from crisp.retrieval import SOURCE_FRAMEWORK  # noqa: E402
 from crisp.scoring import _norm, hits_override, rank_by_epss_kev, rank_by_system, score_all  # noqa: E402
@@ -482,6 +482,7 @@ def main(argv=None) -> int:
     ap.add_argument("--first-sample", default="outputs/live-demo.json")
     ap.add_argument("--model-a", default="outputs/smoke-v2.json")
     ap.add_argument("--model-b", default="outputs/smoke-3b.json")
+    ap.add_argument("--reference", default="data/reference/ranking.csv")
     ap.add_argument("--out", default="figures")
     args = ap.parse_args(argv)
 
@@ -522,10 +523,30 @@ def main(argv=None) -> int:
     par_rm = rank_movement(rank_by_epss_kev(latest), rank_by_system(par_rows), k=5)
     hits, n_np = privacy_without_personal_data(latest, assets)
     override = sorted(a.finding.finding_id for a in latest if hits_override(a))
+    ref, ties = load_reference(ROOT / args.reference)
+    ra = reference_agreement(ref, reference_orderings(latest, cfg, ref), ties)
     write_md(out / "FIGURES.md", args, cfg, r1, r2, r3, r4, cb, ca, sa, sb,
              ma[-1][0].model, mb[-1][0].model, sweep, par_rm, override, hits, n_np, assets,
-             {a.finding.finding_id: a for a in latest})
+             {a.finding.finding_id: a for a in latest}, ra, privacy_grounding(runs))
     return 0
+
+
+def privacy_grounding(runs) -> dict[str, int]:
+    """How many privacy ratings, across all runs, rest on the privacy corpus.
+    Every privacy source in the corpus is PIPEDA or PIPEDA-derived, so this is
+    how far a wrong in_scope_frameworks entry reaches."""
+    n = legal = legal_ok = 0
+    for r in runs:
+        for a in r:
+            fv = a.factor("privacy_exposure")
+            if fv is None:
+                continue
+            n += 1
+            cites = [c for c in fv.citations if not c.startswith(("asset:", "nvd:"))]
+            ret = {e.evidence_id for e in a.evidence}
+            legal += bool(cites)
+            legal_ok += bool(cites) and all(c in ret for c in fv.citations)
+    return {"n": n, "legal": legal, "legal_ok": legal_ok, "facts_only": n - legal}
 
 
 # Judgement recorded per asset after reading the inventory, not computed.
@@ -551,9 +572,38 @@ INVENTORY_REVIEW = {
 APPLICABILITY_EXAMPLE = "AD-001"
 
 
+def agreement_sweep(latest, cfg, ref, shares):
+    """Tau against the reference at each impact share. Separate from the
+    weight sweep, which measures movement against the baseline."""
+    from crisp.config import with_impact_share
+    from crisp.evaluation import kendall_tau
+
+    keep = set(ref)
+    out = {}
+    for s in shares:
+        scored = score_all([a.model_copy(deep=True) for a in latest], with_impact_share(cfg, s))
+        out[s] = kendall_tau(ref, [f for f in rank_by_system(scored) if f in keep])
+    return out
+
+
 def write_md(path, args, cfg, r1, r2, r3, r4, cb, ca, sa, sb, ma, mb, sweep, par_rm,
-             override, hits, n_np, assets, by):
+             override, hits, n_np, assets, by, ra, priv):
     rows = {r["impact_share"]: r for r in sweep["rows"]}
+    shares = sorted(rows)
+    ref_order, _ = load_reference(ROOT / args.reference)
+    agr = agreement_sweep(list(by.values()), cfg, ref_order, shares)
+    # The first share after which agreement stops rising.
+    peak = next(s for s, t in zip(shares, shares[1:]) if agr[t] <= agr[s])
+    tail = [agr[s] for s in shares if s >= peak]
+    n_kev20 = sum(by[f].imported.in_kev for f in ref_order)
+    n_sat20 = sum((by[f].imported.epss_score or 0) >= 0.99 for f in ref_order)
+    tau_rows = "\n".join(
+        f"| {k} | {ra.tau[k]:.3f} | {ra.tau_rater_ties[k]:.3f} | "
+        f"{ra.top_k[k][5]}/5 | {ra.top_k[k][10]}/10 |" for k in ra.tau)
+    diff_rows = "\n".join(
+        f"| {d.b} minus {d.a} | {-d.diff:+.3f} | {d.jackknife_se:.3f} |" for d in ra.differences)
+    inc = next(d for d in ra.differences if (d.a, d.b) == ("criticality only", "system default"))
+    ramp = ", ".join(f"{agr[s]:.3f} at {s:.2f}" for s in shares if s <= peak)
     d, p = rows[0.35], rows[0.5]
     flat = [s for s, r in rows.items() if r["non_kev_above_lowest_kev"] == d["non_kev_above_lowest_kev"]]
     pct = lambda n, t: f"{n}/{t} ({n / t:.1%})" if t else "0"  # noqa: E731
@@ -628,7 +678,7 @@ run nor the inventory was changed afterwards, and the fixture
 (`tests/fixtures/pilot-v3-sample.json`) keeps F-0004 and F-0031 as recorded:
 the inconsistency is more useful documented than removed.
 
-## The limitation nothing in the pipeline catches
+## The limitation nothing in the pipeline catches: the method cannot tell whether a statute applies
 
 Citation failures fall into three categories. Only the first two are caught.
 
@@ -636,32 +686,100 @@ Citation failures fall into three categories. Only the first two are caught.
 2. The ID resolves, but was not in the evidence retrieved for that query.
    The audit catches it.
 3. The ID resolves, was retrieved, and the text is real, but the statute does
-   not reach this entity and this type of data. Nothing in the pipeline
-   catches it.
+   not apply to this organization or this data subject. Nothing in the
+   pipeline catches it.
 
-Worked example, {ex} (staff directory and authentication). Its privacy
-ratings in this run cite:
+Category 3 has two distinct levels. Both rest on the rater's reading of the
+statutes, which has not been legally reviewed. The finding is about the
+method, that it cannot tell whether a statute applies; it is not a conclusion
+about PIPEDA.
+
+**(a) Framework level.** The pilot organization's `in_scope_frameworks`
+includes PIPEDA. On the rater's reading of SOR/2005-399, PIPEDA is
+inapplicable to an Ontario health information custodian for every finding in
+this sample; the rubric reasons from PHIPA instead. Nothing validates that
+field against jurisdiction or sector, so the entry propagated into every
+privacy rating: all {priv['n']} in this run file ({r4['runs']} runs) were retrieved from a
+privacy corpus that is entirely PIPEDA or PIPEDA-derived (the Act, the
+SOR/2018-64 breach regulations, OPC guidance). {priv['legal']} of them cite that corpus,
+and {'all' if priv['legal_ok'] == priv['legal'] else priv['legal_ok']} of those {priv['legal']} pass the audit; the other {priv['facts_only']} cite only the asset
+record or CVE description.
+
+Worked example of (a), {ex} (staff directory and authentication). Its privacy
+ratings in the last run cite:
 
 {ex_cites}
 
-and {ex_status}. As we understand it, PIPEDA covers employee personal
-information only at federally regulated organizations, and Ontario has no
-general private-sector employee privacy statute. If so, a PIPEDA
-breach-reporting citation about staff directory data at an Ontario health
-provider is likely inapplicable, even where the rating itself is defensible.
-This is an observed limitation of the method, not a legal opinion; it has not
-been reviewed by counsel.
+and {ex_status}. Under the reading above these citations fail at the
+framework level, before any question of whose data it is.
 
-Why the existing control does not cover it: `in_scope_frameworks` narrows
-retrieval per organization, at framework granularity. Applicability varies by
-data subject within one organization: the same statute can reach patient
-records and not reach staff records held by the same provider. Future work:
-record data-subject categories on each asset (patients, staff, public) and
-narrow retrieval by framework and data subject together, so a provision that
-does not reach a category of person cannot be retrieved for it.
+**(b) Data-subject level.** Even with the framework set correct,
+applicability can vary by data subject within one organization: one statute
+can reach patient records and not staff records held by the same custodian.
+`in_scope_frameworks` narrows retrieval per framework, so it cannot express
+that, and this level stays uncatchable after (a) is fixed. There is no worked
+example yet. {ex} belongs to (a); (b) needs a case where the framework is
+correctly in scope and the data subject falls outside it.
+
+Future work: for (a), validate `in_scope_frameworks` against the
+organization's jurisdiction and sector, and add the operative statute to the
+corpus; for (b), record data-subject categories on each asset and narrow
+retrieval by framework and data subject together.
 
 VPN-001 is left unresolved: whether its privacy ratings are defensible at
-all is open, so the applicability question has not been reached for it.
+all is open.
+
+## Reference ranking (no figure)
+
+A hand ranking, `data/reference/ranking.csv`, compared with four orderings of
+the same findings from the last run of `{args.run}`.
+
+- Ranked blind against `docs/reference-worksheet.md`, which carries no score,
+  tier, rank, factor value, rationale, citation or flag. The rubric
+  (`docs/reference-rubric.md`) was committed before the worksheet was
+  generated.
+- Single rater, who is also the system's author and had seen the pilot-v3
+  figures before ranking. No second rater, no agreement statistic between
+  raters.
+- {ra.n} findings: the union of the system's and the EPSS + KEV baseline's top
+  20 under the default weights. The two top 20s were the same set, so only
+  the order within it is tested, not which findings each method selects.
+- {n_kev20} of the {ra.n} are in KEV and {n_sat20} have EPSS >= 0.99, so the baseline's order
+  inside this set is mostly small EPSS differences.
+- The rubric reasons from PHIPA; the system's corpus contains PIPEDA.
+
+| Ordering | Kendall tau | tau-b, rater's ties | Top 5 | Top 10 |
+|---|---|---|---|---|
+{tau_rows}
+
+"Criticality only" is impact share 0.00: EPSS and KEV times the data-derived
+criticality multiplier, with no LLM factor in the score.
+
+Pairwise differences, with leave-one-finding-out jackknife SEs:
+
+| Difference | tau | Jackknife SE |
+|---|---|---|
+{diff_rows}
+
+- The increment the LLM factors add over criticality alone, at the default
+  weights, is {-inc.diff:+.3f} (jackknife SE {inc.jackknife_se:.3f}). The null-independence SE of a
+  single tau at n=20 is not the SE of a difference between two dependent
+  taus and must not be used to judge it.
+- Agreement across impact shares (tau against the reference, not rank
+  movement against the baseline): {ramp}; from {peak:.2f} to 1.00 it sits
+  between {min(tail):.3f} and {max(tail):.3f}. The impact term behaves as a switch rather than a
+  dial. This is a separate measurement from the weight sweep in
+  weight_sensitivity.png, which measured rank movement against the baseline,
+  and it is not presented as confirming that one.
+- The rubric reasoned from PHIPA and the system from PIPEDA, and they still
+  agreed at tau {ra.tau['system default']:.3f}. Together with regulatory exposure never reaching
+  `severe` in {r4['n_ratings']} ratings, this suggests the scored factors do coarse work and the
+  ordering is robust to the statute being wrong.
+
+Supports: an ordering that uses asset information agrees more with a blind
+hand ranking than EPSS + KEV does ({ra.tau['EPSS+KEV baseline']:.3f} to {ra.tau['system default']:.3f}); most of that
+comes from the data-derived criticality ({ra.tau['criticality only']:.3f}), and the LLM factors add
+{-inc.diff:+.3f} on top.
 
 ## rank_movement.png
 
