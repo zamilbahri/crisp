@@ -416,7 +416,8 @@ class ReferenceAgreement:
     tau: dict[str, float]
     tau_rater_ties: dict[str, float]
     top_k: dict[str, dict[int, int]]
-    differences: list[TauDifference]
+    differences: list[TauDifference]              # plain tau, ties ignored
+    differences_rater_ties: list[TauDifference]   # tau-b with the rater's ties
 
 
 def tau_with_reference_ties(reference: list[str], ordering: list[str],
@@ -440,6 +441,8 @@ def tau_with_reference_ties(reference: list[str], ordering: list[str],
             else:
                 discordant += 1
     total = n * (n - 1) / 2
+    if total == tied:
+        raise ValueError("every pair is tied in the reference; tau-b is undefined")
     return (concordant - discordant) / ((total - tied) * total) ** 0.5
 
 
@@ -470,26 +473,36 @@ def reference_agreement(reference: list[str], orderings: dict[str, list[str]],
         if len(order) != len(reference) or set(order) != want:
             raise ValueError(f"{name} does not rank exactly the reference findings")
     ties = ties or {}
-    tau = {k: kendall_tau(reference, o) for k, o in orderings.items()}
-    names = list(orderings)
-    diffs = []
-    for i, a in enumerate(names):
-        for b in names[i + 1:]:
-            loo = []
-            for drop in reference:
-                ref = [f for f in reference if f != drop]
-                oa = [f for f in orderings[a] if f != drop]
-                ob = [f for f in orderings[b] if f != drop]
-                loo.append(kendall_tau(ref, oa) - kendall_tau(ref, ob))
-            diffs.append(TauDifference(a, b, tau[a] - tau[b], _jackknife_se(loo)))
+
+    def plain(ref, order):
+        return kendall_tau(ref, order)
+
+    def tied(ref, order):
+        return tau_with_reference_ties(ref, order, ties)
+
+    def pairwise(metric):
+        names = list(orderings)
+        out = []
+        for i, a in enumerate(names):
+            for b in names[i + 1:]:
+                loo = []
+                for drop in reference:
+                    ref = [f for f in reference if f != drop]
+                    oa = [f for f in orderings[a] if f != drop]
+                    ob = [f for f in orderings[b] if f != drop]
+                    loo.append(metric(ref, oa) - metric(ref, ob))
+                full = metric(reference, orderings[a]) - metric(reference, orderings[b])
+                out.append(TauDifference(a, b, full, _jackknife_se(loo)))
+        return out
+
     return ReferenceAgreement(
         n=len(reference),
-        tau=tau,
-        tau_rater_ties={k: tau_with_reference_ties(reference, o, ties)
-                        for k, o in orderings.items()},
+        tau={k: plain(reference, o) for k, o in orderings.items()},
+        tau_rater_ties={k: tied(reference, o) for k, o in orderings.items()},
         top_k={k: {n: len(set(reference[:n]) & set(o[:n])) for n in ks}
                for k, o in orderings.items()},
-        differences=diffs,
+        differences=pairwise(plain),
+        differences_rater_ties=pairwise(tied),
     )
 
 

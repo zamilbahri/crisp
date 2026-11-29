@@ -111,3 +111,28 @@ def test_agreement_on_recorded_data(recorded):
     assert got[("EPSS+KEV baseline", "criticality only")] == (-0.2, 0.1802, -1.11)
     assert got[("criticality only", "system default")] == (-0.1474, 0.1086, -1.36)
     assert got[("system default", "system parity")] == (0.0316, 0.0284, 1.11)
+    # Tie-corrected: the reference has seven tied groups, so these are the
+    # values reported on the slide. Each difference has its own jackknife.
+    tied = {(d.a, d.b): (round(d.diff, 4), round(d.jackknife_se, 4), round(d.se_ratio, 2))
+            for d in ra.differences_rater_ties}
+    assert tied[("EPSS+KEV baseline", "system default")] == (-0.2961, 0.2399, -1.23)
+    assert tied[("EPSS+KEV baseline", "criticality only")] == (-0.1865, 0.182, -1.02)
+    assert tied[("criticality only", "system default")] == (-0.1097, 0.1137, -0.96)
+    assert tied[("system default", "system parity")] == (0.0329, 0.0296, 1.11)
+
+
+def test_tie_corrected_jackknife_uses_the_tie_corrected_metric():
+    """A tie-corrected difference with a plain-tau jackknife would mix two
+    metrics and still look plausible. q differs from p only by swapping a
+    pair the rater tied, so the tie-corrected difference must be exactly 0
+    while the plain one is not."""
+    ref = list("abcde")
+    ra = reference_agreement(ref, {"p": list("abcde"), "q": list("bacde")}, {"a": "g", "b": "g"})
+    (plain,), (tied,) = ra.differences, ra.differences_rater_ties
+    assert plain.diff == pytest.approx(0.2)
+    assert tied.diff == 0 and tied.jackknife_se == 0
+
+
+def test_tau_b_refuses_an_all_tied_reference():
+    with pytest.raises(ValueError):
+        tau_with_reference_ties(list("ab"), list("ab"), {"a": "g", "b": "g"})
