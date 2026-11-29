@@ -181,7 +181,13 @@ def parse_cvss(record: dict) -> tuple[float | None, str | None]:
     picks a vendor score at random. CVE-2020-1472 (Zerologon) came back as 5.5
     that way, against NVD's 10.0, which is wrong enough to reorder a worklist.
 
-    Preference: NVD's own Primary, then any Primary, then whatever exists.
+    The type tag is not reliable either. NVD later retagged its own v3.1
+    scoring of Zerologon and ProxyLogon as Secondary, so a rule keyed on
+    Primary fell through to the vendor's score again. The source is what
+    identifies NVD's analysis.
+
+    Preference: NVD's own scoring of any type, then any Primary, then whatever
+    exists.
     """
     metrics = record.get("metrics", {})
     for key in ("cvssMetricV31", "cvssMetricV40", "cvssMetricV30", "cvssMetricV2"):
@@ -190,8 +196,7 @@ def parse_cvss(record: dict) -> tuple[float | None, str | None]:
             continue
         chosen = (
             next((e for e in entries
-                  if e.get("type") == "Primary"
-                  and str(e.get("source", "")).lower() == "nvd@nist.gov"), None)
+                  if str(e.get("source", "")).lower() == "nvd@nist.gov"), None)
             or next((e for e in entries if e.get("type") == "Primary"), None)
             or entries[0]
         )

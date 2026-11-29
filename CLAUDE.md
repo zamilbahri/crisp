@@ -114,7 +114,13 @@ confident and normal while being wrong. None of them threw an exception.
   truncating the system prompt away.
 - An empty NVD response was cached permanently, silently dropping a CVSS score.
 - `parse_cvss` took whichever scoring NVD listed first, giving Zerologon 5.5
-  instead of 10.0.
+  instead of 10.0. The fix preferred NVD's Primary entry, and then NVD
+  retagged its own v3.1 scoring as Secondary for Zerologon and ProxyLogon,
+  so the vendor scores came back (5.5 and 9.1, against 9.8). Both pilot-v2
+  and pilot-v3 recorded them. CVSS is not in the composite or the EPSS+KEV
+  baseline, so their ranks are unaffected; `rank_by_cvss` and
+  `chaining_baseline` were. Found while building the reference worksheet.
+  `parse_cvss` now keys on the source, not the tag.
 - The citation metric divided factor-claims by findings and printed it under a
   citation label, reporting 6% as 19%.
 - A `scope` parameter was accepted by `extract_factor` and never passed through,
@@ -191,7 +197,7 @@ confident and normal while being wrong. None of them threw an exception.
                       Anything that changes results belongs here. Loads .env.
       sources.py      NVD, EPSS, KEV clients. Atomic cache writes, damaged
                       entries treated as a miss, empty records never cached.
-                      parse_cvss prefers NVD's Primary scoring.
+                      parse_cvss prefers NVD's own scoring (by source).
       corpus.py       Loads data/corpus/<source>/*.md, splits on headings.
                       is_source_file() skips README/NOTES/underscore files so a
                       note can never become citable evidence.
@@ -231,7 +237,7 @@ confident and normal while being wrong. None of them threw an exception.
     data/org/         sample_org.yaml (8 findings, test fixture)
                       pilot_org.yaml (18 assets, 52 findings, the real sample)
     data/corpus/      193 chunks: pipeda 72, obligations 15, nist_csf 106
-    tests/            78 tests, all offline. fixtures/pilot-v3-sample.json is
+    tests/            81 tests, all offline. fixtures/pilot-v3-sample.json is
                       real model output (9 findings x 5 runs, evidence text
                       clipped) so audit tests work on a clean clone.
     outputs/          ignored, except force-added pilot-v3.json and
@@ -244,7 +250,7 @@ confident and normal while being wrong. None of them threw an exception.
 ## Commands
 
     uv sync                                     installs dev tools too
-    uv run pytest -q                            78 tests, must stay green
+    uv run pytest -q                            81 tests, must stay green
     uv run crisp corpus-report                  chunk counts per source
     uv run crisp demo --runs 2                  offline, stub model, no network
     uv run crisp fetch --org <file> --freeze    refresh and snapshot the cache

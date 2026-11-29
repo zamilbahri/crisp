@@ -7,8 +7,13 @@ with Ctrl+C, which happened during development and left a five-of-eight cache.
 from __future__ import annotations
 
 import json
+from pathlib import Path
+
+import pytest
 
 import crisp.sources as src
+
+SNAPSHOT = Path(__file__).resolve().parents[1] / "data" / "cache" / "snapshot_20261127"
 
 
 def test_damaged_entry_is_treated_as_a_miss(tmp_path, monkeypatch):
@@ -78,6 +83,34 @@ def test_cvss_prefers_nvd_primary_over_vendor_score():
         }
     }
     assert src.parse_cvss(record)[0] == 10.0
+
+
+def test_cvss_prefers_nvd_source_when_nvd_is_tagged_secondary():
+    """NVD retagged its own v3.1 scoring of Zerologon as Secondary. A rule keyed
+    on the Primary tag then fell back to the vendor's 5.5 again, silently, in
+    both pilots. The source identifies NVD's analysis; the tag does not."""
+    record = {
+        "metrics": {
+            "cvssMetricV31": [
+                {"source": "secure@microsoft.com", "type": "Secondary",
+                 "cvssData": {"baseScore": 5.5, "vectorString": "CVSS:3.1/AV:L/..."}},
+                {"source": "nvd@nist.gov", "type": "Secondary",
+                 "cvssData": {"baseScore": 10.0, "vectorString": "CVSS:3.1/AV:N/..."}},
+            ],
+            "cvssMetricV2": [
+                {"source": "nvd@nist.gov", "type": "Primary",
+                 "cvssData": {"baseScore": 9.3, "vectorString": "AV:N/..."}},
+            ],
+        }
+    }
+    assert src.parse_cvss(record)[0] == 10.0
+
+
+@pytest.mark.parametrize("cve, expected", [("CVE-2020-1472", 10.0), ("CVE-2021-26855", 9.8)])
+def test_cvss_on_committed_snapshot_records(cve, expected):
+    """The real records, as NVD returned them for the pilot-v3 feed snapshot."""
+    path = SNAPSHOT / f"nvd_{cve}.json"
+    assert src.parse_cvss(json.loads(path.read_text(encoding="utf-8")))[0] == expected
 
 
 def test_cvss_falls_back_when_no_primary_exists():
