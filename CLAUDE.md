@@ -67,11 +67,12 @@ Breaking one invalidates the research. Raise it rather than working around it.
    either factor may cite them, and only for its own finding.
 5. **Retrieval is narrowed to the org's `in_scope_frameworks`.** See
    `sources_for()`. An out-of-scope citation resolves to real text, so the audit
-   cannot catch it. Only scope can. Scope works at framework granularity, per
-   organization. It cannot express that a framework reaches some data subjects
-   in an organization and not others (patients but not staff, say). That gap
-   is the project's most important limitation; see the citation-failure
-   categories below.
+   cannot catch it. Only scope can. But nothing validates the field itself
+   against the organization's jurisdiction and sector, and it works at
+   framework granularity, so it cannot express that a framework reaches some
+   data subjects in an organization and not others. Both gaps are the
+   project's most important limitation; see the citation-failure categories
+   below.
 6. **Prompts are versioned, never edited in place.** Results reference the
    version that produced them. `regulatory_exposure_v1.md` still contains a dead
    `iso_27001:` example citation and is kept only as a record. Do not run v1 for
@@ -119,7 +120,8 @@ confident and normal while being wrong. None of them threw an exception.
   so the vendor scores came back (5.5 and 9.1, against 9.8). Both pilot-v2
   and pilot-v3 recorded them. CVSS is not in the composite or the EPSS+KEV
   baseline, so their ranks are unaffected; `rank_by_cvss` and
-  `chaining_baseline` were. Found while building the reference worksheet.
+  `chaining_baseline` were, and any output of theirs from those runs is
+  stale. Found while building the reference worksheet.
   `parse_cvss` now keys on the source, not the tag.
 - The citation metric divided factor-claims by findings and printed it under a
   citation label, reporting 6% as 19%.
@@ -164,20 +166,29 @@ confident and normal while being wrong. None of them threw an exception.
   2. The ID resolves but was not retrieved for that query. The audit catches
      it.
   3. The ID resolves, was retrieved, and the text is real, but the statute
-     does not reach this entity and this type of data. Nothing catches it.
+     does not apply to this organization or this data subject. Nothing
+     catches it.
 
-  Worked example, AD-001 (staff directory and authentication) in pilot-v3:
-  its three privacy ratings cite PIPEDA s. 10.1 breach provisions and OPC
-  significant-harm guidance, and every citation resolves and was retrieved.
-  As we understand it, PIPEDA covers employee personal information only at
-  federally regulated organizations, and Ontario has no general
-  private-sector employee privacy statute, so a PIPEDA breach-reporting
-  citation about staff directory data is likely inapplicable even where the
-  rating is defensible. Recorded as an observed limitation, not a legal
-  opinion; not reviewed by counsel. `in_scope_frameworks` was built for this
-  class of error but works per framework, while applicability varies by data
-  subject within one organization. VPN-001 is unresolved: whether its
-  ratings are defensible at all is open, so applicability was not reached.
+  The finding is that the method cannot tell whether a statute applies, not
+  a conclusion about PIPEDA. Category 3 has two levels, both on the
+  author's reading of the statutes and not legally reviewed:
+  - (a) Framework level. pilot_org's `in_scope_frameworks` includes PIPEDA.
+    On the author's reading of SOR/2005-399, PIPEDA is inapplicable to an
+    Ontario health information custodian for every finding; the reference
+    rubric reasons from PHIPA. Nothing validates that field against
+    jurisdiction and sector, so it propagated into all 260 privacy ratings
+    in pilot-v3 (the privacy corpus is entirely PIPEDA or PIPEDA-derived:
+    the Act, SOR/2018-64, OPC guidance). 200 cite that corpus and all 200
+    pass the audit; 60 cite only facts. Worked example: AD-001, whose three
+    privacy ratings cite PIPEDA s. 10.1 and OPC guidance, all resolved and
+    retrieved.
+  - (b) Data-subject level. Even with the framework set correct,
+    applicability can vary by data subject within one organization (patients
+    but not staff), and per-framework retrieval cannot express that. Stays
+    uncatchable after (a) is fixed. No worked example yet: AD-001 belongs to
+    (a), and (b) needs a case where the framework is correctly in scope.
+
+  VPN-001 is unresolved: whether its ratings are defensible at all is open.
 - The KEV privacy override comment said "internet-facing" while the code
   checked no exposure. The code was right (Zerologon on an internal domain
   controller should qualify); the comment was fixed.
@@ -216,11 +227,14 @@ confident and normal while being wrong. None of them threw an exception.
       evaluation.py   rank_movement, baseline_health (refuses to report movement
                       against a degenerate baseline), consistency, audit
                       (citation, factor, finding and facts-only rates),
-                      privacy_without_personal_data, tier_counts, weight_sweep.
+                      privacy_without_personal_data, tier_counts, weight_sweep,
+                      reference_agreement (tau, rater ties, top-k, pairwise
+                      differences with jackknife SEs), reference_orderings.
       cli.py          fetch, corpus-report, demo, run, report, sweep. report
                       warns if rescoring under the recorded config does not
                       reproduce the saved scores, and fills config fields a
                       run predates with the old behaviour (LEGACY_CONFIG).
+                      load_reference() reads the hand ranking.
 
     scripts/
       load_csf.py     CPRT JSON to corpus markdown. Filters withdrawn 1.1
@@ -232,12 +246,20 @@ confident and normal while being wrong. None of them threw an exception.
       make_figures.py The seven presentation figures and figures/FIGURES.md
                       from committed data. Defaults to pilot-v3.
       make_fixture.py Cuts tests/fixtures/pilot-v3-sample.json from a run.
+      make_worksheet.py The blind reference worksheet. Without --write it
+                      prints only the union size and tie checks.
 
     prompts/          privacy_exposure_{v1,v2,v3}.md, regulatory_exposure_{v1,v2,v3}.md
     data/org/         sample_org.yaml (8 findings, test fixture)
                       pilot_org.yaml (18 assets, 52 findings, the real sample)
     data/corpus/      193 chunks: pipeda 72, obligations 15, nist_csf 106
-    tests/            81 tests, all offline. fixtures/pilot-v3-sample.json is
+    data/reference/   ranking.csv, the hand reference ranking. SHA-256 pinned
+                      in tests/test_reference.py; binary in .gitattributes so
+                      autocrlf cannot change the hash.
+    docs/             reference-rubric.md, reference-worksheet.md,
+                      reference-ranking.md (item 7). Commit order is the
+                      evidence the rubric predates the worksheet.
+    tests/            89 tests, all offline. fixtures/pilot-v3-sample.json is
                       real model output (9 findings x 5 runs, evidence text
                       clipped) so audit tests work on a clean clone.
     outputs/          ignored, except force-added pilot-v3.json and
@@ -250,7 +272,7 @@ confident and normal while being wrong. None of them threw an exception.
 ## Commands
 
     uv sync                                     installs dev tools too
-    uv run pytest -q                            81 tests, must stay green
+    uv run pytest -q                            89 tests, must stay green
     uv run crisp corpus-report                  chunk counts per source
     uv run crisp demo --runs 2                  offline, stub model, no network
     uv run crisp fetch --org <file> --freeze    refresh and snapshot the cache
@@ -375,6 +397,42 @@ Run file not committed.
   added sentence telling the model to replace them with IDs from the evidence
   block. Which one caused the regression is not known.
 
+**Reference ranking (item 7).** Rubric `116d123`, blind worksheet
+`02e8fe3`, ranking `8fb6f3e` (remediation-cost clauses removed in
+`9549bee`, no rank changed). 20 findings: the union of the system's and the
+baseline's top 20 under default weights, which were the same set, so only
+order is tested. 18 of 20 in KEV, 14 at EPSS >= 0.99. Single rater, who is
+the system's author and had seen the pilot-v3 figures. Computed by
+`reference_agreement()`; numbers pinned in `tests/test_reference.py`.
+
+| Ordering | tau | tau-b, rater ties | Top 5 | Top 10 |
+|---|---|---|---|---|
+| EPSS+KEV baseline | 0.189 | 0.225 | 4/5 | 6/10 |
+| Criticality only (impact share 0.00) | 0.389 | 0.411 | 3/5 | 9/10 |
+| System default | 0.537 | 0.521 | 3/5 | 9/10 |
+| System parity | 0.505 | 0.488 | 2/5 | 9/10 |
+
+- Increment of the LLM factors over criticality alone, default weights:
+  +0.147, leave-one-finding-out jackknife SE 0.109. Criticality over the
+  baseline: +0.200 (SE 0.180). The null-independence SE of a single tau at
+  n=20 is not the SE of a difference between two dependent taus and must
+  not be used to judge it.
+- Agreement across impact shares: 0.389 at 0.00, 0.463 at 0.05, 0.516 at
+  0.10, 0.547 at 0.15, then between 0.495 and 0.568 from 0.15 to 1.00. The
+  impact term behaves as a switch rather than a dial. This is separate from
+  the weight sweep, which measured rank movement against the baseline, and
+  does not confirm it.
+- The rubric reasoned from PHIPA and the system from PIPEDA, and they still
+  agreed at 0.537. With regulatory exposure never reaching `severe` in 260
+  ratings, this suggests the scored factors do coarse work and the ordering
+  is robust to the statute being wrong.
+- Largest disagreements trace to criteria the system has no input for:
+  VPN-001 (reference 1 and 2, system 10 and 11) on blast radius, and
+  F-0048, F-0010, F-0011 on exploit preconditions and isolation.
+- The rater's inventory note: VPN-001 carries both a FortiOS and a Pulse
+  Connect Secure finding, so either it is two gateways or one finding is
+  mapped to the wrong asset.
+
   **Comparisons already run:**
 
 - llama3.2:3b on identical inputs (`smoke-3b.json` against `smoke-v2.json`):
@@ -447,17 +505,17 @@ Open decisions, not yet acted on:
 - Freeze the feed per run: record the snapshot a run used in its config, so
   the 24-hour expiry cannot change inputs between runs unnoticed.
 - The run-1 disagreement is unexplained and the warm-up did not fix it.
-7. **Reference ranking.** Rubric written first, ranked blind to system output,
-   single-rater limitation stated explicitly. This is the only way to say
-   anything about whether the ranking is _right_ rather than merely different.
-8. **Applicability by data subject (future work, the main limitation).**
-   Record data-subject categories on each asset (patients, staff, public) and
-   narrow retrieval by framework and data subject together, so a provision
-   that does not reach a category of person cannot be retrieved for it. This
-   is the only proposed control for the third citation-failure category, which
-   nothing currently catches. Needs a per-framework statement of which data
-   subjects it covers, written from the statute, ideally checked by someone
-   qualified.
+7. **Done.** Reference ranking; results under Current state.
+8. **Statute applicability (future work, the main limitation).** Two
+   levels, matching the citation-failure entry. (a) Validate
+   `in_scope_frameworks` against the organization's jurisdiction and sector,
+   and add the operative statute (PHIPA for this org) to the corpus, then
+   re-run privacy: the direct test of whether the statute changes the
+   ratings. Check licensing of the statute text first. (b) Record
+   data-subject categories on each asset (patients, staff, public) and
+   narrow retrieval by framework and data subject together. Both need a
+   statement of what each framework covers, written from the statute,
+   ideally checked by someone qualified.
 9. **Embedding retriever vs keyword. Deprioritised.** `EmbeddingIndex` exists
    and is untested. Its original motivation, 3 of 10 pilot-v2 bad citations as
    retrieval gaps, did not hold up: they were the prompt's example IDs echoed
