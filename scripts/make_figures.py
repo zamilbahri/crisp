@@ -601,7 +601,8 @@ def write_md(path, args, cfg, r1, r2, r3, r4, cb, ca, sa, sb, ma, mb, sweep, par
         f"| {k} | {ra.tau[k]:.3f} | {ra.tau_rater_ties[k]:.3f} | "
         f"{ra.top_k[k][5]}/5 | {ra.top_k[k][10]}/10 |" for k in ra.tau)
     diff_rows = "\n".join(
-        f"| {d.b} minus {d.a} | {-d.diff:+.3f} | {d.jackknife_se:.3f} |" for d in ra.differences)
+        f"| {d.b} minus {d.a} | {-d.diff:+.3f} | {d.jackknife_se:.3f} | "
+        f"{'n/a' if d.se_ratio is None else f'{-d.se_ratio:+.2f}'} |" for d in ra.differences)
     inc = next(d for d in ra.differences if (d.a, d.b) == ("criticality only", "system default"))
     ramp = ", ".join(f"{agr[s]:.3f} at {s:.2f}" for s in shares if s <= peak)
     d, p = rows[0.35], rows[0.5]
@@ -755,10 +756,14 @@ the same findings from the last run of `{args.run}`.
 "Criticality only" is impact share 0.00: EPSS and KEV times the data-derived
 criticality multiplier, with no LLM factor in the score.
 
-Pairwise differences, with leave-one-finding-out jackknife SEs:
+Pairwise differences, each with its own leave-one-finding-out jackknife SE
+(drop one finding, recompute both taus on the rest, repeat for every
+finding). A direct difference is jackknifed directly: it cannot be built
+from the intermediate steps, which are dependent. The last column is the
+difference in SEs; no p-values are computed.
 
-| Difference | tau | Jackknife SE |
-|---|---|---|
+| Difference | tau | Jackknife SE | Difference / SE |
+|---|---|---|---|
 {diff_rows}
 
 - The increment the LLM factors add over criticality alone, at the default

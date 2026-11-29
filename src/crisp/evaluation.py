@@ -402,6 +402,13 @@ class TauDifference:
     diff: float          # tau(a) - tau(b), both against the reference
     jackknife_se: float  # leave-one-finding-out
 
+    @property
+    def se_ratio(self) -> float | None:
+        """How many jackknife SEs the difference is. None when the SE is 0,
+        since a ratio there would read as infinitely certain. Deliberately
+        not turned into a p-value: n is 20 and the SE is itself approximate."""
+        return self.diff / self.jackknife_se if self.jackknife_se else None
+
 
 @dataclass
 class ReferenceAgreement:

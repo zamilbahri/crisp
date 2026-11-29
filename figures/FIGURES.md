@@ -106,16 +106,20 @@ the same findings from the last run of `outputs/pilot-v3.json`.
 "Criticality only" is impact share 0.00: EPSS and KEV times the data-derived
 criticality multiplier, with no LLM factor in the score.
 
-Pairwise differences, with leave-one-finding-out jackknife SEs:
+Pairwise differences, each with its own leave-one-finding-out jackknife SE
+(drop one finding, recompute both taus on the rest, repeat for every
+finding). A direct difference is jackknifed directly: it cannot be built
+from the intermediate steps, which are dependent. The last column is the
+difference in SEs; no p-values are computed.
 
-| Difference | tau | Jackknife SE |
-|---|---|---|
-| criticality only minus EPSS+KEV baseline | +0.200 | 0.180 |
-| system default minus EPSS+KEV baseline | +0.347 | 0.236 |
-| system parity minus EPSS+KEV baseline | +0.316 | 0.237 |
-| system default minus criticality only | +0.147 | 0.109 |
-| system parity minus criticality only | +0.116 | 0.116 |
-| system parity minus system default | -0.032 | 0.028 |
+| Difference | tau | Jackknife SE | Difference / SE |
+|---|---|---|---|
+| criticality only minus EPSS+KEV baseline | +0.200 | 0.180 | +1.11 |
+| system default minus EPSS+KEV baseline | +0.347 | 0.236 | +1.47 |
+| system parity minus EPSS+KEV baseline | +0.316 | 0.237 | +1.33 |
+| system default minus criticality only | +0.147 | 0.109 | +1.36 |
+| system parity minus criticality only | +0.116 | 0.116 | +1.00 |
+| system parity minus system default | -0.032 | 0.028 | -1.11 |
 
 - The increment the LLM factors add over criticality alone, at the default
   weights, is +0.147 (jackknife SE 0.109). The null-independence SE of a

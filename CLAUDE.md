@@ -412,11 +412,19 @@ the system's author and had seen the pilot-v3 figures. Computed by
 | System default | 0.537 | 0.521 | 3/5 | 9/10 |
 | System parity | 0.505 | 0.488 | 2/5 | 9/10 |
 
-- Increment of the LLM factors over criticality alone, default weights:
-  +0.147, leave-one-finding-out jackknife SE 0.109. Criticality over the
-  baseline: +0.200 (SE 0.180). The null-independence SE of a single tau at
-  n=20 is not the SE of a difference between two dependent taus and must
-  not be used to judge it.
+- Differences, each with its own leave-one-finding-out jackknife SE. The
+  direct baseline to system-default row is jackknifed directly, not derived
+  from the two steps, which are dependent. No p-values.
+
+  | Difference | tau | Jackknife SE | Difference / SE |
+  |---|---|---|---|
+  | System default minus baseline | +0.347 | 0.236 | +1.47 |
+  | Criticality only minus baseline | +0.200 | 0.180 | +1.11 |
+  | System default minus criticality only | +0.147 | 0.109 | +1.36 |
+  | System default minus system parity | +0.032 | 0.028 | +1.11 |
+
+  The null-independence SE of a single tau at n=20 is not the SE of a
+  difference between two dependent taus and must not be used to judge it.
 - Agreement across impact shares: 0.389 at 0.00, 0.463 at 0.05, 0.516 at
   0.10, 0.547 at 0.15, then between 0.495 and 0.568 from 0.15 to 1.00. The
   impact term behaves as a switch rather than a dial. This is separate from

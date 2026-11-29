@@ -79,6 +79,7 @@ def test_identical_orderings_differ_by_zero_with_zero_se():
     ra = reference_agreement(ref, {"p": ref[::-1], "q": ref[::-1]})
     (d,) = ra.differences
     assert d.diff == 0 and d.jackknife_se == 0
+    assert d.se_ratio is None
 
 
 def test_tau_with_no_rater_ties_is_plain_tau():
@@ -101,8 +102,12 @@ def test_agreement_on_recorded_data(recorded):
         "system default": 0.5210, "system parity": 0.4881}
     assert ra.top_k["system default"] == {5: 3, 10: 9}
     assert ra.top_k["EPSS+KEV baseline"] == {5: 4, 10: 6}
-    got = {(d.a, d.b): (round(d.diff, 4), round(d.jackknife_se, 4)) for d in ra.differences}
-    assert got[("criticality only", "system default")] == (-0.1474, 0.1086)
-    assert got[("EPSS+KEV baseline", "criticality only")] == (-0.2, 0.1802)
-    assert got[("EPSS+KEV baseline", "system default")] == (-0.3474, 0.2364)
-    assert got[("system default", "system parity")] == (0.0316, 0.0284)
+    got = {(d.a, d.b): (round(d.diff, 4), round(d.jackknife_se, 4), round(d.se_ratio, 2))
+           for d in ra.differences}
+    # The headline comparison, baseline to system default, has its own
+    # jackknife: it cannot be derived from the two intermediate steps,
+    # which are dependent.
+    assert got[("EPSS+KEV baseline", "system default")] == (-0.3474, 0.2364, -1.47)
+    assert got[("EPSS+KEV baseline", "criticality only")] == (-0.2, 0.1802, -1.11)
+    assert got[("criticality only", "system default")] == (-0.1474, 0.1086, -1.36)
+    assert got[("system default", "system parity")] == (0.0316, 0.0284, 1.11)
