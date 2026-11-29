@@ -472,6 +472,98 @@ def fig_sweep(sweep, out):
 # --------------------------------------------------------------------------
 
 
+# Fixed at the committed 20-finding reference. The eight findings inserted
+# later were selected for maximum disagreement, so pooling them would bias
+# tau; this figure is never to be redrawn for a larger set.
+AGREEMENT_N = 20
+
+AGREEMENT_ROWS = ["EPSS+KEV baseline", "criticality only", "system parity", "system default"]
+AGREEMENT_LABELS = {"EPSS+KEV baseline": "baseline", "criticality only": "criticality only",
+                    "system parity": "system parity", "system default": "system default"}
+# (minuend, subtrahend, label), top to bottom.
+AGREEMENT_DIFFS = [
+    ("criticality only", "EPSS+KEV baseline", "criticality only\nminus baseline"),
+    ("system default", "criticality only", "system\nminus criticality only"),
+    ("system default", "EPSS+KEV baseline", "system\nminus baseline"),
+]
+
+
+def tied_difference(ra, minuend, subtrahend):
+    for d in ra.differences_rater_ties:
+        if (d.a, d.b) == (minuend, subtrahend):
+            return d.diff, d.jackknife_se
+        if (d.a, d.b) == (subtrahend, minuend):
+            return -d.diff, d.jackknife_se
+    raise KeyError((minuend, subtrahend))
+
+
+def fig_agreement(ra, out):
+    if ra.n != AGREEMENT_N:
+        raise SystemExit(f"agreement figure is fixed at n={AGREEMENT_N}; got n={ra.n}")
+    fig, (axa, axb) = plt.subplots(1, 2, figsize=(10, 5.6),
+                                   gridspec_kw={"width_ratios": [1, 1.15], "wspace": 0.55})
+
+    def colour(name):
+        return C["baseline"] if name == "EPSS+KEV baseline" else C["system"]
+
+    # Panel A: tie-corrected tau per ordering. Rows are labelled directly, so
+    # colour only separates the baseline from the three asset-aware orderings.
+    ys = list(range(len(AGREEMENT_ROWS)))[::-1]
+    for y, name in zip(ys, AGREEMENT_ROWS):
+        v = ra.tau_rater_ties[name]
+        axa.plot([0, v], [y, y], color=C["grid"], lw=1, zorder=1)
+        axa.scatter([v], [y], s=110, facecolors="white", edgecolors=colour(name),
+                    linewidths=2.2, zorder=3)
+        axa.text(v + 0.04, y, f"{v:.2f}", va="center", fontsize=12, color=C["text"])
+    axa.set_yticks(ys, [AGREEMENT_LABELS[n] for n in AGREEMENT_ROWS])
+    axa.set_xlim(0, 1)
+    axa.set_ylim(-0.6, len(ys) - 0.4)
+    axa.set_xlabel("Kendall tau-b against the reference")
+    axa.xaxis.grid(True)
+    axa.set_axisbelow(True)
+    axa.tick_params(axis="y", length=0)
+    axa.text(-0.02, 1.04, "A", transform=axa.transAxes, fontsize=14, fontweight="bold",
+             ha="right", va="bottom")
+
+    # Panel B: differences with +-1 SE (thick) and +-2 SE (thin, capped).
+    # The region below zero is shaded so a whisker crossing it reads at once.
+    rows = [(lab, *tied_difference(ra, m, s)) for m, s, lab in AGREEMENT_DIFFS]
+    lo = min(d - 2 * se for _, d, se in rows)
+    hi = max(d + 2 * se for _, d, se in rows)
+    pad = 0.06
+    axb.axvspan(lo - pad, 0, color=C["grid"], zorder=0, lw=0)
+    axb.axvline(0, color=C["text"], lw=1.6, zorder=2)
+    yb = list(range(len(rows)))[::-1]
+    for y, (lab, d, se) in zip(yb, rows):
+        axb.errorbar(d, y, xerr=2 * se, fmt="none", ecolor=C["system"], elinewidth=1.3,
+                     capsize=7, capthick=1.3, zorder=3)
+        axb.errorbar(d, y, xerr=se, fmt="none", ecolor=C["system"], elinewidth=5,
+                     capsize=0, zorder=4)
+        axb.scatter([d], [y], s=110, facecolors="white", edgecolors=C["system"],
+                    linewidths=2.2, zorder=5)
+        # Labelled past the right cap so the zero line never crosses the text.
+        axb.text(d + 2 * se + 0.04, y, f"{d:+.2f}\n{d / se:.2f} SE", ha="left", va="center",
+                 fontsize=12, color=C["text"], linespacing=1.1)
+    axb.set_yticks(yb, [r[0] for r in rows])
+    axb.set_xlim(lo - pad, hi + 0.3)
+    axb.set_ylim(-0.6, len(yb) - 0.3)
+    axb.set_xlabel("Difference in tau-b")
+    axb.tick_params(axis="y", length=0)
+    axb.text(-0.02, 1.04, "B", transform=axb.transAxes, fontsize=14, fontweight="bold",
+             ha="right", va="bottom")
+    axb.legend(handles=[
+        plt.Line2D([], [], color=C["system"], lw=5, label="±1 SE"),
+        plt.Line2D([], [], color=C["system"], lw=1.3, marker="|", markersize=12,
+                   label="±2 SE"),
+    ], loc="lower right", bbox_to_anchor=(1.0, 1.0), ncol=2, handlelength=1.6,
+        borderaxespad=0.2)
+    fig.text(0.01, -0.02, f"n={ra.n}, single rater, order only. Tau-b treats the rater's "
+             "tied groups as ties; SEs are leave-one-finding-out jackknife.",
+             fontsize=11, color=C["text2"], ha="left", va="top")
+    save(fig, out)
+    return rows
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", default="outputs/pilot-v3.json")
@@ -525,6 +617,7 @@ def main(argv=None) -> int:
     override = sorted(a.finding.finding_id for a in latest if hits_override(a))
     ref, ties = load_reference(ROOT / args.reference)
     ra = reference_agreement(ref, reference_orderings(latest, cfg, ref), ties)
+    fig_agreement(ra, out / "reference_agreement.png")
     write_md(out / "FIGURES.md", args, cfg, r1, r2, r3, r4, cb, ca, sa, sb,
              ma[-1][0].model, mb[-1][0].model, sweep, par_rm, override, hits, n_np, assets,
              {a.finding.finding_id: a for a in latest}, ra, privacy_grounding(runs))
@@ -600,10 +693,23 @@ def write_md(path, args, cfg, r1, r2, r3, r4, cb, ca, sa, sb, ma, mb, sweep, par
     tau_rows = "\n".join(
         f"| {k} | {ra.tau[k]:.3f} | {ra.tau_rater_ties[k]:.3f} | "
         f"{ra.top_k[k][5]}/5 | {ra.top_k[k][10]}/10 |" for k in ra.tau)
-    diff_rows = "\n".join(
-        f"| {d.b} minus {d.a} | {-d.diff:+.3f} | {d.jackknife_se:.3f} | "
-        f"{'n/a' if d.se_ratio is None else f'{-d.se_ratio:+.2f}'} |" for d in ra.differences)
-    inc = next(d for d in ra.differences if (d.a, d.b) == ("criticality only", "system default"))
+    def diff_table(diffs):
+        return "\n".join(
+            f"| {d.b} minus {d.a} | {-d.diff:+.3f} | {d.jackknife_se:.3f} | "
+            f"{'n/a' if d.se_ratio is None else f'{-d.se_ratio:+.2f}'} |" for d in diffs)
+
+    diff_rows = diff_table(ra.differences)
+    diff_rows_tied = diff_table(ra.differences_rater_ties)
+    inc = next(d for d in ra.differences_rater_ties
+               if (d.a, d.b) == ("criticality only", "system default"))
+    tb = ra.tau_rater_ties
+    fig_rows = {lab.replace("\n", " "): (dv, se) for lab, dv, se in
+                [(lab, *tied_difference(ra, m, s)) for m, s, lab in AGREEMENT_DIFFS]}
+    fig_diffs = "\n".join(f"  - {lab}: {dv:+.3f}, SE {se:.3f}, {dv / se:.2f} SE; "
+                          f"two-SE interval {dv - 2 * se:+.3f} to {dv + 2 * se:+.3f}"
+                          for lab, (dv, se) in fig_rows.items())
+    all_pos = all(dv > 0 for dv, _ in fig_rows.values())
+    all_cross = all(dv - 2 * se < 0 for dv, se in fig_rows.values())
     ramp = ", ".join(f"{agr[s]:.3f} at {s:.2f}" for s in shares if s <= peak)
     d, p = rows[0.35], rows[0.5]
     flat = [s for s, r in rows.items() if r["non_kev_above_lowest_kev"] == d["non_kev_above_lowest_kev"]]
@@ -730,10 +836,25 @@ retrieval by framework and data subject together.
 VPN-001 is left unresolved: whether its privacy ratings are defensible at
 all is open.
 
-## Reference ranking (no figure)
+## reference_agreement.png
 
 A hand ranking, `data/reference/ranking.csv`, compared with four orderings of
-the same findings from the last run of `{args.run}`.
+the same findings from the last run of `{args.run}`. Panel A: tie-corrected
+tau per ordering. Panel B: three differences with one- and two-SE bars and a
+line at zero. Caption in the figure: n={ra.n}, single rater, order only.
+
+**The slide uses the tie-corrected values (tau-b, with the rater's seven
+tied groups as ties).** The plain taus reported earlier (0.189, 0.389, 0.537,
+0.505) ignore those ties and are kept below for the record only.
+
+- Tau-b: baseline {tb['EPSS+KEV baseline']:.3f}, criticality only {tb['criticality only']:.3f}, system parity
+  {tb['system parity']:.3f}, system default {tb['system default']:.3f}.
+- Panel B, each difference jackknifed directly:
+{fig_diffs}
+- {'Every difference is positive' if all_pos else 'Not every difference is positive'} and {'every two-SE interval crosses zero' if all_cross else 'not every two-SE interval crosses zero'}.
+- Fixed at n={ra.n}. The eight findings added later by insertion were selected
+  for maximum disagreement, so they are not pooled into tau; no 28-item tau
+  is computed and this figure is not redrawn for a larger set.
 
 - Ranked blind against `docs/reference-worksheet.md`, which carries no score,
   tier, rank, factor value, rationale, citation or flag. The rubric
@@ -762,29 +883,37 @@ finding). A direct difference is jackknifed directly: it cannot be built
 from the intermediate steps, which are dependent. The last column is the
 difference in SEs; no p-values are computed.
 
+Tie-corrected (tau-b, the slide values):
+
+| Difference | tau-b | Jackknife SE | Difference / SE |
+|---|---|---|---|
+{diff_rows_tied}
+
+Plain tau, ties ignored (record only):
+
 | Difference | tau | Jackknife SE | Difference / SE |
 |---|---|---|---|
 {diff_rows}
 
 - The increment the LLM factors add over criticality alone, at the default
-  weights, is {-inc.diff:+.3f} (jackknife SE {inc.jackknife_se:.3f}). The null-independence SE of a
-  single tau at n=20 is not the SE of a difference between two dependent
-  taus and must not be used to judge it.
-- Agreement across impact shares (tau against the reference, not rank
+  weights, is {-inc.diff:+.3f} in tau-b (jackknife SE {inc.jackknife_se:.3f}). The null-independence SE
+  of a single tau at n=20 is not the SE of a difference between two
+  dependent taus and must not be used to judge it.
+- Agreement across impact shares (plain tau against the reference, not rank
   movement against the baseline): {ramp}; from {peak:.2f} to 1.00 it sits
   between {min(tail):.3f} and {max(tail):.3f}. The impact term behaves as a switch rather than a
   dial. This is a separate measurement from the weight sweep in
   weight_sensitivity.png, which measured rank movement against the baseline,
   and it is not presented as confirming that one.
 - The rubric reasoned from PHIPA and the system from PIPEDA, and they still
-  agreed at tau {ra.tau['system default']:.3f}. Together with regulatory exposure never reaching
-  `severe` in {r4['n_ratings']} ratings, this suggests the scored factors do coarse work and the
-  ordering is robust to the statute being wrong.
+  agreed at tau-b {tb['system default']:.3f} (plain tau {ra.tau['system default']:.3f}). Together with regulatory exposure
+  never reaching `severe` in {r4['n_ratings']} ratings, this suggests the scored factors do
+  coarse work and the ordering is robust to the statute being wrong.
 
 Supports: an ordering that uses asset information agrees more with a blind
-hand ranking than EPSS + KEV does ({ra.tau['EPSS+KEV baseline']:.3f} to {ra.tau['system default']:.3f}); most of that
-comes from the data-derived criticality ({ra.tau['criticality only']:.3f}), and the LLM factors add
-{-inc.diff:+.3f} on top.
+hand ranking than EPSS + KEV does (tau-b {tb['EPSS+KEV baseline']:.3f} to {tb['system default']:.3f}); most of that
+comes from the data-derived criticality ({tb['criticality only']:.3f}), and the LLM factors add
+{-inc.diff:+.3f} on top.{' Every difference in panel B is positive and every two-SE interval crosses zero, so none is established at n=' + str(ra.n) + '.' if all_pos and all_cross else ''}
 
 ## rank_movement.png
 

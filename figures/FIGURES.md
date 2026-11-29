@@ -77,10 +77,27 @@ retrieval by framework and data subject together.
 VPN-001 is left unresolved: whether its privacy ratings are defensible at
 all is open.
 
-## Reference ranking (no figure)
+## reference_agreement.png
 
 A hand ranking, `data/reference/ranking.csv`, compared with four orderings of
-the same findings from the last run of `outputs/pilot-v3.json`.
+the same findings from the last run of `outputs/pilot-v3.json`. Panel A: tie-corrected
+tau per ordering. Panel B: three differences with one- and two-SE bars and a
+line at zero. Caption in the figure: n=20, single rater, order only.
+
+**The slide uses the tie-corrected values (tau-b, with the rater's seven
+tied groups as ties).** The plain taus reported earlier (0.189, 0.389, 0.537,
+0.505) ignore those ties and are kept below for the record only.
+
+- Tau-b: baseline 0.225, criticality only 0.411, system parity
+  0.488, system default 0.521.
+- Panel B, each difference jackknifed directly:
+  - criticality only minus baseline: +0.186, SE 0.182, 1.02 SE; two-SE interval -0.178 to +0.550
+  - system minus criticality only: +0.110, SE 0.114, 0.96 SE; two-SE interval -0.118 to +0.337
+  - system minus baseline: +0.296, SE 0.240, 1.23 SE; two-SE interval -0.184 to +0.776
+- Every difference is positive and every two-SE interval crosses zero.
+- Fixed at n=20. The eight findings added later by insertion were selected
+  for maximum disagreement, so they are not pooled into tau; no 28-item tau
+  is computed and this figure is not redrawn for a larger set.
 
 - Ranked blind against `docs/reference-worksheet.md`, which carries no score,
   tier, rank, factor value, rationale, citation or flag. The rubric
@@ -112,6 +129,19 @@ finding). A direct difference is jackknifed directly: it cannot be built
 from the intermediate steps, which are dependent. The last column is the
 difference in SEs; no p-values are computed.
 
+Tie-corrected (tau-b, the slide values):
+
+| Difference | tau-b | Jackknife SE | Difference / SE |
+|---|---|---|---|
+| criticality only minus EPSS+KEV baseline | +0.186 | 0.182 | +1.02 |
+| system default minus EPSS+KEV baseline | +0.296 | 0.240 | +1.23 |
+| system parity minus EPSS+KEV baseline | +0.263 | 0.242 | +1.09 |
+| system default minus criticality only | +0.110 | 0.114 | +0.96 |
+| system parity minus criticality only | +0.077 | 0.125 | +0.62 |
+| system parity minus system default | -0.033 | 0.030 | -1.11 |
+
+Plain tau, ties ignored (record only):
+
 | Difference | tau | Jackknife SE | Difference / SE |
 |---|---|---|---|
 | criticality only minus EPSS+KEV baseline | +0.200 | 0.180 | +1.11 |
@@ -122,24 +152,24 @@ difference in SEs; no p-values are computed.
 | system parity minus system default | -0.032 | 0.028 | -1.11 |
 
 - The increment the LLM factors add over criticality alone, at the default
-  weights, is +0.147 (jackknife SE 0.109). The null-independence SE of a
-  single tau at n=20 is not the SE of a difference between two dependent
-  taus and must not be used to judge it.
-- Agreement across impact shares (tau against the reference, not rank
+  weights, is +0.110 in tau-b (jackknife SE 0.114). The null-independence SE
+  of a single tau at n=20 is not the SE of a difference between two
+  dependent taus and must not be used to judge it.
+- Agreement across impact shares (plain tau against the reference, not rank
   movement against the baseline): 0.389 at 0.00, 0.463 at 0.05, 0.516 at 0.10, 0.547 at 0.15; from 0.15 to 1.00 it sits
   between 0.495 and 0.568. The impact term behaves as a switch rather than a
   dial. This is a separate measurement from the weight sweep in
   weight_sensitivity.png, which measured rank movement against the baseline,
   and it is not presented as confirming that one.
 - The rubric reasoned from PHIPA and the system from PIPEDA, and they still
-  agreed at tau 0.537. Together with regulatory exposure never reaching
-  `severe` in 260 ratings, this suggests the scored factors do coarse work and the
-  ordering is robust to the statute being wrong.
+  agreed at tau-b 0.521 (plain tau 0.537). Together with regulatory exposure
+  never reaching `severe` in 260 ratings, this suggests the scored factors do
+  coarse work and the ordering is robust to the statute being wrong.
 
 Supports: an ordering that uses asset information agrees more with a blind
-hand ranking than EPSS + KEV does (0.189 to 0.537); most of that
-comes from the data-derived criticality (0.389), and the LLM factors add
-+0.147 on top.
+hand ranking than EPSS + KEV does (tau-b 0.225 to 0.521); most of that
+comes from the data-derived criticality (0.411), and the LLM factors add
++0.110 on top. Every difference in panel B is positive and every two-SE interval crosses zero, so none is established at n=20.
 
 ## rank_movement.png
 

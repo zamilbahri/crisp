@@ -243,7 +243,7 @@ confident and normal while being wrong. None of them threw an exception.
                       --unsupported and --mismatch filters.
       check_signals.py Imported signals behind a saved run, plus a per-term
                       discrimination table.
-      make_figures.py The seven presentation figures and figures/FIGURES.md
+      make_figures.py The eight presentation figures and figures/FIGURES.md
                       from committed data. Defaults to pilot-v3.
       make_fixture.py Cuts tests/fixtures/pilot-v3-sample.json from a run.
       make_worksheet.py The blind reference worksheet. Without --write it
@@ -259,7 +259,7 @@ confident and normal while being wrong. None of them threw an exception.
     docs/             reference-rubric.md, reference-worksheet.md,
                       reference-ranking.md (item 7). Commit order is the
                       evidence the rubric predates the worksheet.
-    tests/            89 tests, all offline. fixtures/pilot-v3-sample.json is
+    tests/            91 tests, all offline. fixtures/pilot-v3-sample.json is
                       real model output (9 findings x 5 runs, evidence text
                       clipped) so audit tests work on a clean clone.
     outputs/          ignored, except force-added pilot-v3.json and
@@ -272,7 +272,7 @@ confident and normal while being wrong. None of them threw an exception.
 ## Commands
 
     uv sync                                     installs dev tools too
-    uv run pytest -q                            89 tests, must stay green
+    uv run pytest -q                            91 tests, must stay green
     uv run crisp corpus-report                  chunk counts per source
     uv run crisp demo --runs 2                  offline, stub model, no network
     uv run crisp fetch --org <file> --freeze    refresh and snapshot the cache
@@ -412,19 +412,32 @@ the system's author and had seen the pilot-v3 figures. Computed by
 | System default | 0.537 | 0.521 | 3/5 | 9/10 |
 | System parity | 0.505 | 0.488 | 2/5 | 9/10 |
 
-- Differences, each with its own leave-one-finding-out jackknife SE. The
-  direct baseline to system-default row is jackknifed directly, not derived
-  from the two steps, which are dependent. No p-values.
+- **The reported values are the tie-corrected ones (tau-b, the rater's seven
+  tied groups as ties).** The reference contains ties; plain tau ignores
+  them and is kept for the record only.
+- Differences, each with its own leave-one-finding-out jackknife SE,
+  computed with the same metric as the difference. The direct baseline to
+  system-default row is jackknifed directly, not derived from the two
+  steps, which are dependent. No p-values.
 
-  | Difference | tau | Jackknife SE | Difference / SE |
-  |---|---|---|---|
-  | System default minus baseline | +0.347 | 0.236 | +1.47 |
-  | Criticality only minus baseline | +0.200 | 0.180 | +1.11 |
-  | System default minus criticality only | +0.147 | 0.109 | +1.36 |
-  | System default minus system parity | +0.032 | 0.028 | +1.11 |
+  | Difference | tau-b | SE | Diff / SE | plain tau | SE | Diff / SE |
+  |---|---|---|---|---|---|---|
+  | System default minus baseline | +0.296 | 0.240 | +1.23 | +0.347 | 0.236 | +1.47 |
+  | Criticality only minus baseline | +0.186 | 0.182 | +1.02 | +0.200 | 0.180 | +1.11 |
+  | System default minus criticality only | +0.110 | 0.114 | +0.96 | +0.147 | 0.109 | +1.36 |
+  | System default minus system parity | +0.033 | 0.030 | +1.11 | +0.032 | 0.028 | +1.11 |
 
-  The null-independence SE of a single tau at n=20 is not the SE of a
-  difference between two dependent taus and must not be used to judge it.
+  In tau-b every difference over the baseline or criticality is positive
+  and every two-SE interval crosses zero. The null-independence SE of a
+  single tau at n=20 is not the SE of a difference between two dependent
+  taus and must not be used to judge it.
+- **n=20 only.** The eight findings in the insertion worksheet
+  (`outputs/reference-worksheet-movers.md`, committed blank in `824ee4a`)
+  were selected as the largest rank movers, for maximum disagreement.
+  Pooling them would bias tau, so no 28-item tau is computed and
+  `reference_agreement.png` is fixed at n=20 (`AGREEMENT_N` in
+  `make_figures.py` refuses anything else). Their ranking speaks only to
+  where those eight sit, not to overall agreement.
 - Agreement across impact shares: 0.389 at 0.00, 0.463 at 0.05, 0.516 at
   0.10, 0.547 at 0.15, then between 0.495 and 0.568 from 0.15 to 1.00. The
   impact term behaves as a switch rather than a dial. This is separate from
@@ -578,6 +591,11 @@ Regenerable from committed data, no model calls, deterministic.
    of impact share 0.00 to 1.00, not two points. Kendall tau against the
    baseline and non-KEV findings above the lowest KEV finding, per share, with
    default (0.35) and parity (0.50) marked and the override count stated.
+8. `reference_agreement.png`: added after the reference ranking. Panel A:
+   tie-corrected tau per ordering against the hand reference. Panel B: three
+   differences with one- and two-SE jackknife bars and a line at zero.
+   Caption: n=20, single rater, order only. Fixed at n=20; never redrawn for
+   a larger set.
    **Also write `figures/FIGURES.md`**: one short section per figure giving what it
    shows, the exact numbers in it, and the single sentence it supports. The
    presentation author needs those values to write slide text without re-reading
