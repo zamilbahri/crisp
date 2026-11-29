@@ -82,7 +82,8 @@ all is open.
 A hand ranking, `data/reference/ranking.csv`, compared with four orderings of
 the same findings from the last run of `outputs/pilot-v3.json`. Panel A: tie-corrected
 tau per ordering. Panel B: three differences with one- and two-SE bars and a
-line at zero. Caption in the figure: n=20, single rater, order only.
+line at zero. No caption in the figure; the slide should carry: n=20, single
+rater, order only.
 
 **The slide uses the tie-corrected values (tau-b, with the rater's seven
 tied groups as ties).** The plain taus reported earlier (0.189, 0.389, 0.537,

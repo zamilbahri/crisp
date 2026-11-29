@@ -500,8 +500,12 @@ def tied_difference(ra, minuend, subtrahend):
 def fig_agreement(ra, out):
     if ra.n != AGREEMENT_N:
         raise SystemExit(f"agreement figure is fixed at n={AGREEMENT_N}; got n={ra.n}")
-    fig, (axa, axb) = plt.subplots(1, 2, figsize=(10, 5.6),
-                                   gridspec_kw={"width_ratios": [1, 1.15], "wspace": 0.55})
+    # Wider than the other figures (about 2.6:1) so it shares a 16:9 slide
+    # with text. Fonts are a step up because the image is shown about 1600px
+    # wide, which is smaller per inch than the 10-inch figures.
+    fig, (axa, axb) = plt.subplots(1, 2, figsize=(13.4, 4.6),
+                                   gridspec_kw={"width_ratios": [1, 1.25], "wspace": 0.42})
+    big = {"fontsize": 14}
 
     def colour(name):
         return C["baseline"] if name == "EPSS+KEV baseline" else C["system"]
@@ -514,14 +518,15 @@ def fig_agreement(ra, out):
         axa.plot([0, v], [y, y], color=C["grid"], lw=1, zorder=1)
         axa.scatter([v], [y], s=110, facecolors="white", edgecolors=colour(name),
                     linewidths=2.2, zorder=3)
-        axa.text(v + 0.04, y, f"{v:.2f}", va="center", fontsize=12, color=C["text"])
+        axa.text(v + 0.04, y, f"{v:.2f}", va="center", color=C["text"], **big)
     axa.set_yticks(ys, [AGREEMENT_LABELS[n] for n in AGREEMENT_ROWS])
     axa.set_xlim(0, 1)
     axa.set_ylim(-0.6, len(ys) - 0.4)
-    axa.set_xlabel("Kendall tau-b against the reference")
+    axa.set_xlabel("Kendall tau-b against the reference", fontsize=15)
     axa.xaxis.grid(True)
     axa.set_axisbelow(True)
-    axa.tick_params(axis="y", length=0)
+    axa.tick_params(axis="y", length=0, labelsize=14)
+    axa.tick_params(axis="x", labelsize=13)
     axa.text(-0.02, 1.04, "A", transform=axa.transAxes, fontsize=14, fontweight="bold",
              ha="right", va="bottom")
 
@@ -543,12 +548,13 @@ def fig_agreement(ra, out):
                     linewidths=2.2, zorder=5)
         # Labelled past the right cap so the zero line never crosses the text.
         axb.text(d + 2 * se + 0.04, y, f"{d:+.2f}\n{d / se:.2f} SE", ha="left", va="center",
-                 fontsize=12, color=C["text"], linespacing=1.1)
+                 color=C["text"], linespacing=1.1, **big)
     axb.set_yticks(yb, [r[0] for r in rows])
     axb.set_xlim(lo - pad, hi + 0.3)
     axb.set_ylim(-0.6, len(yb) - 0.3)
-    axb.set_xlabel("Difference in tau-b")
-    axb.tick_params(axis="y", length=0)
+    axb.set_xlabel("Difference in tau-b", fontsize=15)
+    axb.tick_params(axis="y", length=0, labelsize=14)
+    axb.tick_params(axis="x", labelsize=13)
     axb.text(-0.02, 1.04, "B", transform=axb.transAxes, fontsize=14, fontweight="bold",
              ha="right", va="bottom")
     axb.legend(handles=[
@@ -556,10 +562,9 @@ def fig_agreement(ra, out):
         plt.Line2D([], [], color=C["system"], lw=1.3, marker="|", markersize=12,
                    label="±2 SE"),
     ], loc="lower right", bbox_to_anchor=(1.0, 1.0), ncol=2, handlelength=1.6,
-        borderaxespad=0.2)
-    fig.text(0.01, -0.02, f"n={ra.n}, single rater, order only. Tau-b treats the rater's "
-             "tied groups as ties; SEs are leave-one-finding-out jackknife.",
-             fontsize=11, color=C["text2"], ha="left", va="top")
+        borderaxespad=0.2, fontsize=14)
+    # No caption inside the figure: the slide carries it (n=20, single rater,
+    # order only), as with every other figure's title.
     save(fig, out)
     return rows
 
@@ -841,7 +846,8 @@ all is open.
 A hand ranking, `data/reference/ranking.csv`, compared with four orderings of
 the same findings from the last run of `{args.run}`. Panel A: tie-corrected
 tau per ordering. Panel B: three differences with one- and two-SE bars and a
-line at zero. Caption in the figure: n={ra.n}, single rater, order only.
+line at zero. No caption in the figure; the slide should carry: n={ra.n}, single
+rater, order only.
 
 **The slide uses the tie-corrected values (tau-b, with the rater's seven
 tied groups as ties).** The plain taus reported earlier (0.189, 0.389, 0.537,

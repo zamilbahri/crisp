@@ -594,7 +594,8 @@ Regenerable from committed data, no model calls, deterministic.
 8. `reference_agreement.png`: added after the reference ranking. Panel A:
    tie-corrected tau per ordering against the hand reference. Panel B: three
    differences with one- and two-SE jackknife bars and a line at zero.
-   Caption: n=20, single rater, order only. Fixed at n=20; never redrawn for
+   About 2.6:1 to share a slide with text; no caption inside, the slide
+   carries n=20, single rater, order only. Fixed at n=20; never redrawn for
    a larger set.
    **Also write `figures/FIGURES.md`**: one short section per figure giving what it
    shows, the exact numbers in it, and the single sentence it supports. The
