@@ -18,7 +18,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from statistics import mean, pstdev
 
-from .config import RunConfig, with_impact_share
+from .config import RunConfig, with_impact_share, with_weights
 from .models import FACT_SOURCES, Assessment, Asset, Factor, holds_personal_data
 from .scoring import hits_override, rank_by_epss_kev, rank_by_system, score_all
 
@@ -388,3 +388,121 @@ def weight_sweep(
             "system_rank": system,
         })
     return rows
+
+
+# --------------------------------------------------------------------------
+# 4. Agreement with the hand reference ranking (work item 7)
+# --------------------------------------------------------------------------
+
+
+@dataclass
+class TauDifference:
+    a: str
+    b: str
+    diff: float          # tau(a) - tau(b), both against the reference
+    jackknife_se: float  # leave-one-finding-out
+
+
+@dataclass
+class ReferenceAgreement:
+    n: int
+    tau: dict[str, float]
+    tau_rater_ties: dict[str, float]
+    top_k: dict[str, dict[int, int]]
+    differences: list[TauDifference]
+
+
+def tau_with_reference_ties(reference: list[str], ordering: list[str],
+                            ties: dict[str, str]) -> float:
+    """Kendall tau-b with the rater's tied groups as ties in the reference.
+
+    The ordering under test has no ties. Pairs the rater called
+    interchangeable count as neither concordant nor discordant.
+    """
+    pos = {f: i for i, f in enumerate(ordering)}
+    n = len(reference)
+    concordant = discordant = tied = 0
+    for i in range(n):
+        for j in range(i + 1, n):
+            x, y = reference[i], reference[j]
+            if ties.get(x) and ties.get(x) == ties.get(y):
+                tied += 1
+                continue
+            if pos[x] < pos[y]:
+                concordant += 1
+            else:
+                discordant += 1
+    total = n * (n - 1) / 2
+    return (concordant - discordant) / ((total - tied) * total) ** 0.5
+
+
+def _jackknife_se(values: list[float]) -> float:
+    n = len(values)
+    m = mean(values)
+    return ((n - 1) / n * sum((v - m) ** 2 for v in values)) ** 0.5
+
+
+def reference_agreement(reference: list[str], orderings: dict[str, list[str]],
+                        ties: dict[str, str] | None = None,
+                        ks: tuple[int, ...] = (5, 10)) -> ReferenceAgreement:
+    """Agreement of each ordering with the hand reference, and the pairwise
+    differences between orderings with leave-one-out jackknife SEs.
+
+    Every ordering must rank exactly the reference's findings. kendall_tau
+    silently uses the intersection of two lists, so a missing or extra finding
+    would otherwise shrink the comparison without anyone noticing.
+
+    The taus share one reference and one set of findings, so they are not
+    independent. The null-independence SE of a single tau is not the SE of a
+    difference between two of them; the jackknife over findings is.
+    """
+    if len(set(reference)) != len(reference):
+        raise ValueError("reference ranks a finding twice")
+    want = set(reference)
+    for name, order in orderings.items():
+        if len(order) != len(reference) or set(order) != want:
+            raise ValueError(f"{name} does not rank exactly the reference findings")
+    ties = ties or {}
+    tau = {k: kendall_tau(reference, o) for k, o in orderings.items()}
+    names = list(orderings)
+    diffs = []
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            loo = []
+            for drop in reference:
+                ref = [f for f in reference if f != drop]
+                oa = [f for f in orderings[a] if f != drop]
+                ob = [f for f in orderings[b] if f != drop]
+                loo.append(kendall_tau(ref, oa) - kendall_tau(ref, ob))
+            diffs.append(TauDifference(a, b, tau[a] - tau[b], _jackknife_se(loo)))
+    return ReferenceAgreement(
+        n=len(reference),
+        tau=tau,
+        tau_rater_ties={k: tau_with_reference_ties(reference, o, ties)
+                        for k, o in orderings.items()},
+        top_k={k: {n: len(set(reference[:n]) & set(o[:n])) for n in ks}
+               for k, o in orderings.items()},
+        differences=diffs,
+    )
+
+
+REFERENCE_ORDERINGS = ("EPSS+KEV baseline", "criticality only", "system default", "system parity")
+
+
+def reference_orderings(assessments: list[Assessment], cfg: RunConfig,
+                        findings: list[str]) -> dict[str, list[str]]:
+    """The four orderings compared against the reference, restricted to its
+    findings. "criticality only" is impact share 0.00: EPSS and KEV times the
+    data-derived criticality multiplier, with no LLM factor in the score."""
+    keep = set(findings)
+
+    def ranked(scfg: RunConfig) -> list[str]:
+        scored = score_all([a.model_copy(deep=True) for a in assessments], scfg)
+        return [f for f in rank_by_system(scored) if f in keep]
+
+    return {
+        "EPSS+KEV baseline": [f for f in rank_by_epss_kev(assessments) if f in keep],
+        "criticality only": ranked(with_impact_share(cfg, 0.0)),
+        "system default": ranked(with_weights(cfg, "default")),
+        "system parity": ranked(with_weights(cfg, "parity")),
+    }

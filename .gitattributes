@@ -1,0 +1,4 @@
+# The reference ranking is pinned by SHA-256 in tests/test_reference.py.
+# With core.autocrlf a checkout would rewrite its line endings and change the
+# hash, so git must keep the bytes exactly as committed.
+data/reference/*.csv binary

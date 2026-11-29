@@ -372,6 +372,26 @@ def load_saved(path: Path) -> tuple[list[list[Assessment]], RunConfig] | None:
     return runs, cfg
 
 
+def load_reference(path: Path) -> tuple[list[str], dict[str, str]]:
+    """The hand reference ranking: findings in priority order, and the rater's
+    tied groups. Ranks must be exactly 1..N, so a gap or a duplicate from a
+    hand edit fails here rather than reordering the reference silently."""
+    import csv
+
+    with path.open(encoding="utf-8", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    ranks = sorted(int(r["rank"]) for r in rows)
+    if ranks != list(range(1, len(rows) + 1)):
+        raise ValueError(f"{path}: ranks are not exactly 1..{len(rows)}")
+    ids = [r["finding_id"] for r in rows]
+    if len(set(ids)) != len(ids):
+        raise ValueError(f"{path}: a finding is listed twice")
+    rows.sort(key=lambda r: int(r["rank"]))
+    order = [r["finding_id"] for r in rows]
+    ties = {r["finding_id"]: r["tie_group"] for r in rows if r.get("tie_group")}
+    return order, ties
+
+
 def replay_drift(runs: list[list[Assessment]], cfg: RunConfig, tol: float = 1e-9) -> int:
     n = 0
     for r in runs:

@@ -64,26 +64,8 @@ VPN-001 carries findings for both Fortinet FortiOS (F-0008) and Pulse Connect Se
 
 ## CSV
 
-```
-finding_id,rank
-F-0009,1
-F-0008,2
-F-0001,3
-F-0002,4
-F-0005,5
-F-0003,6
-F-0004,7
-F-0006,8
-F-0010,9
-F-0007,10
-F-0051,11
-F-0048,12
-F-0049,13
-F-0016,14
-F-0013,15
-F-0012,16
-F-0014,17
-F-0052,18
-F-0015,19
-F-0011,20
-```
+The machine-readable copy, with the tied groups above as a `tie_group`
+column, is `data/reference/ranking.csv`. That file is what the analysis
+reads, and its SHA-256 is pinned in `tests/test_reference.py`, so any later
+edit to the reference fails the build. `test_reference.py` also checks that
+the priority order above matches it.
