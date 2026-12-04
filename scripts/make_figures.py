@@ -606,6 +606,10 @@ def main(argv=None) -> int:
     r3 = fig_epss(first[-1], latest, out / "epss_saturation.png")
     r4 = fig_consistency(runs, out / "consistency.png")
     before_runs, before_cfg = load_saved(ROOT / args.before)
+    full_b, tail_b = consistency(before_runs), consistency(before_runs[1:])
+    r4["before"] = {"name": Path(args.before).stem, "n": full_b.n_findings,
+                    "identical": full_b.n_findings - len(full_b.unstable),
+                    "identical_excl_run1": tail_b.n_findings - len(tail_b.unstable)}
     cb = citation_breakdown(before_runs[-1], before_cfg.prompt_version)
     ca = citation_breakdown(latest, cfg.prompt_version)
     fig_citations([(Path(args.before).stem, cb, C["baseline"]),
@@ -977,8 +981,9 @@ Factor value per finding (columns, system rank order) and run (rows).
   {r4['runs']} runs; {r4['identical_excl_run1']} of {r4['n']} across runs 2 to
   {r4['runs']}. Unstable: {', '.join(r4['unstable']) or 'none'}, each differing in
   run 1 only. Mean score sd {r4['sd']:.4f}; tier flips {r4['flips']:.0%}.
-- Quoted from CLAUDE.md (those run files are not committed): pilot-v2 51/52
-  including run 1, 52/52 across runs 2 to 5; pilot-v4 51/52 and 52/52.
+- {r4['before']['name']} (`{args.before}`, committed): {r4['before']['identical']}/{r4['before']['n']}
+  including run 1, {r4['before']['identical_excl_run1']}/{r4['before']['n']} across runs 2 to 5.
+  Quoted from CLAUDE.md (run file not committed): pilot-v4 51/52 and 52/52.
 - Outlined columns are the findings whose value differs across runs.
 - Regulatory exposure never reaches `severe` in any run
   ({cc['regulatory'].get('severe', 0)} of {r4['n_ratings']} ratings; significant

@@ -249,8 +249,9 @@ Factor value per finding (columns, system rank order) and run (rows).
   5 runs; 52 of 52 across runs 2 to
   5. Unstable: F-0031, F-0036, F-0052, each differing in
   run 1 only. Mean score sd 0.0011; tier flips 2%.
-- Quoted from CLAUDE.md (those run files are not committed): pilot-v2 51/52
-  including run 1, 52/52 across runs 2 to 5; pilot-v4 51/52 and 52/52.
+- pilot-v2 (`outputs/pilot-v2.json`, committed): 51/52
+  including run 1, 52/52 across runs 2 to 5.
+  Quoted from CLAUDE.md (run file not committed): pilot-v4 51/52 and 52/52.
 - Outlined columns are the findings whose value differs across runs.
 - Regulatory exposure never reaches `severe` in any run
   (0 of 260 ratings; significant
